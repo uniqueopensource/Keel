@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap5 rescap">
+ <Identity Name="PARTNER_CENTER_RESERVED_IDENTITY" Publisher="PARTNER_CENTER_RESERVED_PUBLISHER" Version="0.1.0.0" ProcessorArchitecture="x64"/>
+ <Properties>
+  <DisplayName>Keel</DisplayName>
+  <PublisherDisplayName>PARTNER_CENTER_PUBLISHER_DISPLAY_NAME</PublisherDisplayName>
+  <Description>Local codebase specification and memory command-line tool.</Description>
+  <Logo>Assets\StoreLogo.png</Logo>
+ </Properties>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Resources><Resource Language="en-us"/></Resources>
+ <Applications>
+  <Application Id="Keel" Executable="keel.exe" EntryPoint="Windows.FullTrustApplication">
+   <uap:VisualElements AppListEntry="none" DisplayName="Keel" Description="Local codebase specification and memory CLI" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>
+   <Extensions>
+    <uap5:Extension Category="windows.appExecutionAlias">
+     <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="keel.exe"/></uap5:AppExecutionAlias>
+    </uap5:Extension>
+   </Extensions>
+  </Application>
+ </Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>
