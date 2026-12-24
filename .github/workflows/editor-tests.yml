@@ -1,4 +1,4 @@
-name: Keel Editor Tests
+name: Keel Linux Install Plan
 on:
   push:
     branches: [qualification-once-20261224]
@@ -15,7 +15,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - {runner: ubuntu-24.04, target: linux-deb-x64, platform: linux, arch: x64, file: code_1.151.1-1797643246_amd64.deb, sha256: 'a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93'}
           - {runner: ubuntu-24.04-arm, target: linux-deb-arm64, platform: linux, arch: arm64, file: code_1.151.1-1797642995_arm64.deb, sha256: '16d0eb1e2c41cb04c049dfb140017bc4123321b2408388ef57f3ef1f384945ee'}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -33,8 +32,8 @@ jobs:
           check-latest: false
       # Official signed Release independently verified on 2026-12-24:
       # signer BC528686B50D79E339D3721CEB3E94ADBE1229CF, signed 2026-12-21.
-      # Revalidate fresh signed index and exact package before approved stock install.
-      - name: Verify Microsoft signed package and install only Code on disposable Linux runner
+      # Read-only diagnostic: verify the package and print the APT simulation; no install.
+      - name: Verify package and inspect dependency plan without installing
         if: ${{ matrix.platform == 'linux' }}
         shell: python
         env:
@@ -93,100 +92,5 @@ jobs:
               existing=subprocess.run(['dpkg-query','-W','-f=${db:Status-Abbrev} ${Version}','code'],capture_output=True,text=True,timeout=15)
               assert existing.returncode==1, 'Expected clean runner; existing Code not changed: '+existing.stdout.strip()
               sim=subprocess.check_output(['apt-get','-s','--no-install-recommends','--no-upgrade','--no-remove','install',str(pkg)],text=True,timeout=60)
-              assert not re.search(r'^Remv ',sim,re.M) and re.findall(r'^Inst (\S+)',sim,re.M)==['code'], 'Refusing non-Code package changes'
-              subprocess.run(['sudo','-n','debconf-set-selections'],input='code code/add-microsoft-repo boolean false\n',text=True,check=True,timeout=15)
-              subprocess.run(['sudo','-n','env','DEBIAN_FRONTEND=noninteractive','dpkg','--install',str(pkg)],check=True,timeout=180)
-              assert subprocess.check_output(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','code'],text=True,timeout=15)==version+'|installed'
-              exe=pathlib.Path('/usr/share/code/code'); assert exe.is_file()
-              product=json.loads((exe.parent/'resources/app/product.json').read_text()); manifest=json.loads((exe.parent/'resources/app/package.json').read_text())
-              assert product['commit']==commit and manifest['version']=='1.151.1'
-              sandbox=(exe.parent/'chrome-sandbox').lstat()
-              assert stat.S_ISREG(sandbox.st_mode) and sandbox.st_uid==0 and stat.S_IMODE(sandbox.st_mode)==0o4755,'Stock installer did not supply expected sandbox; no modification attempted'
-              print('KEEL_EDITOR_PROVISIONED '+json.dumps({'arch':arch,'package':version,'sha256':sha,'signatureFingerprint':fp,'commit':commit}))
-      - name: Exact stock editor and synthetic development-host test
-        shell: python
-        env:
-          TARGET: ${{ matrix.target }}
-          HOST_PLATFORM: ${{ matrix.platform }}
-          HOST_ARCH: ${{ matrix.arch }}
-          ARCHIVE_FILE: ${{ matrix.file }}
-          ARCHIVE_SHA256: ${{ matrix.sha256 }}
-        run: |
-          import hashlib, json, os, plistlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.parse, urllib.request, zipfile
-          from pathlib import Path
-          version, commit = '1.151.1', '5333c1dd678257d8b3d71cbd683e0923ad2d3d0d'
-          revision = '9aab9af103d558e22ae7e709d0ca4c6830eeca10'
-          target, platform, arch, name, expected = (os.environ[k] for k in ('TARGET','HOST_PLATFORM','HOST_ARCH','ARCHIVE_FILE','ARCHIVE_SHA256'))
-          def require(condition, message):
-              if not condition: raise RuntimeError(message)
-          def read_json(p):
-              return json.loads(p.read_text(encoding='utf-8-sig'))
-          node = shutil.which('node')
-          require(node and sys.platform == platform, 'Wrong platform / Node unavailable')
-          require(os.environ['RUNNER_ARCH'].lower() == arch, 'Wrong native runner architecture')
-          identity = json.loads(subprocess.check_output([node,'-p','JSON.stringify({platform:process.platform,arch:process.arch,version:process.version})'],text=True,timeout=15))
-          require(identity == {'platform':platform,'arch':arch,'version':'v24.24.0'}, 'Wrong Node architecture/version; no emulation accepted')
-          require(subprocess.check_output(['git','rev-parse','HEAD'],text=True,timeout=15).strip()==revision,'Wrong source revision')
-          require(re.fullmatch(r'[0-9a-f]{64}',expected) and Path(name).name==name,'Invalid archive pin')
-          temp=Path(tempfile.mkdtemp(prefix='keel-editor-',dir=os.environ['RUNNER_TEMP'])).resolve()
-          archive,unpacked=temp/name,temp/'editor'
-          unpacked.mkdir()
-          host='vscode.download.prss.microsoft.com'
-          url=f'https://{host}/dbazure/download/stable/{commit}/{name}'
-          class SameOfficialHost(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,req,fp,code,msg,headers,newurl):
-                  u=urllib.parse.urlsplit(newurl)
-                  require(u.scheme=='https' and u.hostname==host and not u.username and not u.password and u.port in (None,443),'Unexpected download redirect')
-                  return super().redirect_request(req,fp,code,msg,headers,newurl)
-          if platform!='linux':
-              h,size=hashlib.sha256(),0
-              with urllib.request.build_opener(SameOfficialHost()).open(url,timeout=30) as response,archive.open('xb') as out:
-                  while True:
-                      block=response.read(1024*1024)
-                      if not block: break
-                      size+=len(block)
-                      require(size<=1024*1024*1024,'Archive exceeds 1 GiB')
-                      h.update(block);out.write(block)
-              require(size>0 and h.hexdigest()==expected,'Official archive SHA256 mismatch')
-          if platform=='linux':
-              require(os.getuid()!=0,'Do not launch editor as root')
-              exe=Path('/usr/share/code/code')
-              metadata=exe.parent/'resources'/'app'
-              expected_version='1.151.1-1797643246' if arch=='x64' else '1.151.1-1797642995'
-              require(subprocess.check_output(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','code'],text=True,timeout=15)==expected_version+'|installed','Exact signed Code package not installed')
-          elif platform=='darwin':
-              subprocess.run(['/usr/bin/ditto','-x','-k',str(archive),str(unpacked)],check=True,timeout=180)
-              app=unpacked/'Visual Studio Code.app'
-              subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True,timeout=90)
-              with (app/'Contents'/'Info.plist').open('rb') as p: binary=plistlib.load(p)['CFBundleExecutable']
-              require(binary and Path(binary).name==binary,'Invalid app executable')
-              exe,metadata=app/'Contents'/'MacOS'/binary,app/'Contents'/'Resources'/'app'
-          else:
-              with zipfile.ZipFile(archive) as z: z.extractall(unpacked)
-              candidates=[unpacked,unpacked/commit[:10]]
-              roots=[p for p in candidates if (p/'resources'/'app'/'product.json').is_file()]
-              require(len(roots)==1,'Unexpected Windows archive layout')
-              app=roots[0]
-              exe,metadata=unpacked/'Code.exe',app/'resources'/'app'
-          require(exe.is_file(),'Expected stock editor executable absent')
-          require(read_json(metadata/'product.json').get('commit')==commit and read_json(metadata/'package.json').get('version')==version,'Editor commit/version mismatch')
-          linux_prefix=[]
-          if platform=='linux':
-              xvfb=shutil.which('xvfb-run')
-              require(xvfb and shutil.which('Xvfb') and shutil.which('xauth'),'Supported Xvfb display unavailable')
-              linux_prefix=[xvfb,'-a']
-          subprocess.run([node,'--test','qualification/editor/stage.test.cjs'],check=True,timeout=60)
-          stage=json.loads(subprocess.check_output([node,'qualification/editor/prepare-host.cjs','--stage-parent',str(temp),'--test-version','0.0.0-qualification.0'],text=True,timeout=60))
-          staged=Path(stage['stage']).resolve()
-          require(staged.parent==temp and stage.get('qualificationOnly') is True,'Unexpected staged fixture')
-          args=['--extensionDevelopmentPath='+str(staged/'extension'),'--extensionTestsPath='+str(staged/'extension'/'host-tests.cjs'),'--user-data-dir='+str(staged/'profile'),'--extensions-dir='+str(staged/'extensions'),'--disable-extensions','--skip-welcome','--skip-release-notes','--disable-telemetry']
-          require(stage['launchArguments']==args,'Unexpected host arguments')
-          require(not (staged/'host-evidence.json').exists(),'Unexpected prior evidence')
-          allowed={'PATH','HOME','USERPROFILE','SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','TEMP','TMP','TMPDIR','LANG','LC_ALL','USER','LOGNAME','USERNAME','APPDATA','LOCALAPPDATA','PROGRAMDATA','PROGRAMFILES','PROGRAMFILES(X86)','PROCESSOR_ARCHITECTURE','HOMEDRIVE','HOMEPATH','DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS'}
-          child={k:v for k,v in os.environ.items() if k.upper() in allowed}
-          subprocess.run(linux_prefix+[str(exe)]+args,check=True,timeout=240,stdin=subprocess.DEVNULL,env=child)
-          result=read_json(staged/'host-evidence.json')
-          expected_fields={'outcome':'PASS','hostVersion':version,'platform':platform,'arch':arch,'desktop':True,'extensionDiscovered':True,'productionModuleActivated':True,'productionCommandRegistered':True,'nativeCommandServiceCallbackPassed':True,'nativeOutputChannelExercised':True,'chooser':'synthetic local folder response','nativePickerQualified':False,'releaseQualified':False}
-          require(all(result.get(k)==v for k,v in expected_fields.items()),'Host evidence absent, incorrect, or wrong native architecture')
-          report={'source':revision,'target':target,'officialEditorCommit':commit,'officialArchive':url,'archiveSHA256':expected,'node':identity,'exactExtensionFiles':stage['sourceFilesSha256'],'host':result}
-          print('KEEL_EDITOR_EVIDENCE '+json.dumps(report,separators=(',',':')))
+              actions=[l.strip() for l in sim.splitlines() if re.match(r'^(Inst|Remv|Conf) ',l)]
+              print('KEEL_LINUX_INSTALL_PLAN '+json.dumps({'arch':arch,'package':version,'sha256':sha,'signatureFingerprint':fp,'actions':actions,'approvedAdditionalChanges':False}))
