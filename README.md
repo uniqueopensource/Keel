@@ -18,7 +18,14 @@ People and tools can read its plain files. Keel verifies supported metadata agai
 [Download Keel 0.1.0](https://github.com/uniqueopensource/Keel/releases/tag/v0.1.0).
 The portable CLI and npm tarball are available with SHA-256 checksums and a reproducible build recipe. Use supported Node.js 22.24+ or 24.24+.
 
-In a local test directory, install the downloaded npm tarball:
+[npm package](https://www.npmjs.com/package/@uniqueoss/keel) is public. With a supported Node.js runtime:
+
+```bash
+npm install -g @uniqueoss/keel
+keel --help
+```
+
+Alternatively, in a local test directory, install the downloaded GitHub npm tarball:
 
 ```bash
 npm install ./uniqueoss-keel-0.1.0.tgz --ignore-scripts
@@ -36,7 +43,7 @@ node src/cli.ts --root /path/to/project verify --json
 ```
 
 The `run` command shows the recorded command; it does not execute it. Inspect
-project code and permissions before running a command yourself. Public GitHub CLI release is available; npm registry publication and automatic agent discovery are not claimed.
+project code and permissions before running a command yourself. Public GitHub CLI release and npm package are available; automatic agent discovery is not claimed.
 See `docs/PACKAGING.md` for the compiled portable CLI and
 `docs/INTEGRATIONS.md` for an unpublished read-only editor candidate and CI example.
 

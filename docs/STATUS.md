@@ -2,7 +2,7 @@
 
 Expanded local source reference, not a production release. Source tests passed with Node 24.24.0 on six native hosts; see the run evidence below. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
 network, runtime dependencies, build process, or service is required for the
-local reference CLI. The CLI has a public GitHub 0.1.0 pre-release; npm registry publication is pending. Six native editor host tests passed; native folder-picker and packaged marketplace installation remain unqualified.
+local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public npm package. Six native editor host tests passed; native folder-picker and packaged marketplace installation remain unqualified.
 
 ## Requested 150 features: scope ledger
 
@@ -211,6 +211,14 @@ The exact npm tarball, portable archive, build recipe with 34 verified input
 blob hashes, and SHA256SUMS are attached. GitHub's asset SHA-256 digests match
 the local release candidates. The exact npm tarball passed clean offline
 installation, CLI smoke operations, drift detection, update and uninstall on
-Linux x64 Node 24.24.0/npm 11.21.3. Two builds were byte-identical. The npm
-registry and editor marketplaces are separate publication gates, not claimed
-live. No independent production security certification is implied.
+Linux x64 Node 24.24.0/npm 11.21.3. Two builds were byte-identical. The editor marketplaces are separate publication gates, not claimed live. No independent production security certification is implied.
+
+## Public npm publication verified
+
+[@uniqueoss/keel 0.1.0](https://www.npmjs.com/package/@uniqueoss/keel) is
+public on npm. The registry reports the exact released tarball integrity
+and SHA-1. An unauthenticated registry download matched SHA-256
+`bdc779b5d260f5bddcb20a41fd396c7b8b19c0c7b4e7a6ce0187646d2eaf2394`.
+A clean local `npm install @uniqueoss/keel@0.1.0 --ignore-scripts` and
+installed CLI help succeeded. This verifies the published local CLI, not
+marketplace VSIX installation or independent production security.

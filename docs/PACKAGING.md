@@ -72,4 +72,4 @@ staging candidate, the exact tarball contains the versioned manifest
 `@uniqueoss/keel` 0.1.0, zero runtime dependencies or lifecycle scripts,
 and an explicit executable `keel` entry. The actual tarball passed offline
 install, CLI operations, drift detection, update and uninstall. It remains
-available directly from GitHub; no npm registry publication is claimed.
+available directly from GitHub and is published as [@uniqueoss/keel 0.1.0](https://www.npmjs.com/package/@uniqueoss/keel). The public registry download matched the tested SHA-256 and a clean registry install and CLI help succeeded.
