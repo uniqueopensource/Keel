@@ -1,6 +1,6 @@
 # LOCAL CANDIDATE ONLY: copy to .github/workflows after approval, verified free allowance,
 # review of exact source and pinned actions. No automatic trigger or repository mutation.
-name: Keel private native qualification
+name: Keel Tests
 on:
   push:
     branches: [qualification-once-20261224]
@@ -38,7 +38,7 @@ jobs:
             platform: darwin
             arch: arm64
     steps:
-      - name: Checkout exact manually dispatched commit
+      - name: Checkout exact test commit
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
@@ -53,6 +53,14 @@ jobs:
           architecture: ${{ matrix.arch }}
           package-manager-cache: false
           check-latest: false
+      - name: Pinned native CPython for independent schema checks
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13.11'
+          architecture: ${{ matrix.arch }}
+          check-latest: false
+      - name: Install hash-pinned isolated independent schema validator
+        run: python qualification/schema-validator.py ${{ matrix.arch }}
       - name: Native source tests and link capability
         run: node qualification/native.mjs source ${{ matrix.platform }} ${{ matrix.arch }} 24.24.0
       - name: Build twice and verify deterministic portable archive

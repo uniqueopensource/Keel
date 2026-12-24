@@ -82,3 +82,29 @@ and a separate security design/review; do not treat local data as permission.
 - The six-host candidate is in `qualification/`; not installed or dispatched.
   Private GitHub Actions free allowance and owner approval must be verified before
   hosted qualification. No Windows/macOS/ARM64 result has been obtained.
+
+## Hosted test evidence (24 December 2026)
+
+The first [six-host run](https://github.com/uniqueopensource/Keel/actions/runs/51497875632)
+completed against source commit `07f567a08ad0934c0c1da0c914f5c516109690b1` (only the
+workflow trigger differed on the test branch). All six hosts built identical
+portable archives twice within each host, and the actual compiled CLI passed
+Node 24.24.0, 22.24.0 and 20.20.0 smoke and file-boundary checks on each host.
+
+| Host | Source suite (Node 24) | Portable CLI on Node 24, 22 and 20 |
+|---|---|---|
+| Linux x64 | 94 pass, 0 skip | PASS |
+| Linux ARM64 | 94 pass, 0 skip | PASS |
+| Windows x64 | 93 pass, 1 skip | PASS |
+| Windows ARM64 | 93 pass, 1 skip | PASS |
+| macOS Intel | 93 pass, 1 skip | PASS |
+| macOS Apple Silicon | 93 pass, 1 skip | PASS |
+
+The four jobs with an unavailable independent Python JSON Schema validator
+remain incomplete, not passed. The workflow now includes a pinned isolated
+validator provisioning candidate; a new hosted test is required to verify
+that it works on every host. Node 20 is legacy compatibility evidence, not a
+recommendation to deploy an unsupported runtime. Native desktop editor testing,
+independent review, external registry installations, and other production gates
+remain outstanding. This is source availability, not a versioned release or a
+production certification.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile, mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { coreCommand } from '../src/core.ts';
@@ -34,7 +34,11 @@ test('version-one schema catalog maps every supported local document and uses no
   }
 });
 
-const python = ['python3','python'].find(cmd=>spawnSync(cmd,['-c','import jsonschema'],{stdio:'ignore',timeout:5000}).status===0);
+// Hosted qualification supplies an isolated, hash-pinned validator interpreter.
+// An explicit invalid interpreter is a test failure, never a fallback or skip.
+const explicitPython = process.env.KEEL_SCHEMA_PYTHON;
+if (explicitPython !== undefined && !isAbsolute(explicitPython)) throw new Error('KEEL_SCHEMA_PYTHON must be an absolute interpreter path');
+const python = explicitPython ?? ['python3','python'].find(cmd=>spawnSync(cmd,['-I','-c','import jsonschema'],{stdio:'ignore',timeout:5000}).status===0);
 test('Draft 2020-12 standards validator accepts generated/examples and rejects invalid shape for every document family', {skip: !python ? 'Optional existing Python jsonschema is unavailable; runtime checks remain independent.' : false}, async()=>{
   const entries=await catalog();
   const schemas:Record<string,Dict>={};
@@ -110,7 +114,7 @@ for i,case in enumerate(payload['invalid']):
  assert not v.is_valid(case['value']), f"invalid case {i} ({case['name']}) unexpectedly validated"
 print(f"{len(validators)} schemas, {len(payload['valid'])} positive and {len(payload['invalid'])} negative cases")
 `;
-  const result=spawnSync(python!,['-c',checker],{input:JSON.stringify({schemas,valid,invalid}),encoding:'utf8',timeout:10000,maxBuffer:256*1024});
+  const result=spawnSync(python!,['-I','-c',checker],{input:JSON.stringify({schemas,valid,invalid}),encoding:'utf8',timeout:10000,maxBuffer:256*1024});
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/17 schemas/);
   console.log(result.stdout.trim());
