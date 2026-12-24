@@ -3,6 +3,7 @@
   "displayName": "Keel Reference Inspector",
   "description": "Read-only inspection of explicitly selected local Keel reference metadata.",
   "private": true,
+  "icon": "icon.png",
   "engines": {"vscode": "^1.85.0"},
   "main": "./extension.cjs",
   "categories": ["Other"],
