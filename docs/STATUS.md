@@ -1,7 +1,6 @@
 # Keel qualification status
 
-Expanded local source reference, not a production release. Tested with Node 24.24.0 on
-Linux. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
+Expanded local source reference, not a production release. Source tests passed with Node 24.24.0 on six native hosts; see the run evidence below. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
 network, runtime dependencies, build process, or service is required for the
 local reference CLI. No registry publication, native third-party integration qualification, or application release
 version assignment has been made.
@@ -20,7 +19,7 @@ version assignment has been made.
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
 | F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
-| F045–F050 | Redacted JSON/Markdown export, context, recent memory, resume | Tested locally; not model-specific optimization |
+| F045–F050 | JSON/Markdown export and context with best-effort masking, recent memory, resume | Tested locally; not model-specific optimization |
 | F051–F061 | Append-only memory/checkpoint, next notes, handoffs, forget marks, merge review plan | Tested local records; no Git commit/tag, destructive deletion, automatic merge, or cross-agent guarantee |
 | F062–F065 | Schema and cross-reference lint on bounded JSON/YAML data | Tested; 17 interoperable Draft 2020-12 schemas, not full YAML 1.2 |
 | F066 | Metadata diff | Tested, not Git history diff |
@@ -79,9 +78,7 @@ and a separate security design/review; do not treat local data as permission.
 - Independent local boundary review added canonical read/write checks, temp-file
   cleanup tests and malformed-record handling. No independent security certification;
   concurrent changes and multi-document crash recovery remain limitations.
-- The six-host candidate is in `qualification/`; not installed or dispatched.
-  Private GitHub Actions free allowance and owner approval must be verified before
-  hosted qualification. No Windows/macOS/ARM64 result has been obtained.
+- At this earlier local checkpoint, the six-host candidate had not run yet. See the subsequent hosted results below.
 
 ## Hosted test evidence (24 December 2026)
 

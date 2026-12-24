@@ -1,12 +1,12 @@
 # Keel
 
-Every codebase, explained in one file — for humans, for AI, for CI. Verified true.
+Your codebase, explained in plain files for humans, AI, and CI.
 
 Keel generates `.keel/` inside your repo — a spec of your architecture,
 commands, conventions, owners, decisions, memory, templates, playbooks,
 evals, workspace links, and policies.
 
-It is executable, verifiable, and readable by any tool.
+People and tools can read its plain files. Keel verifies supported metadata against the local project.
 
 > **Reference build.** Verification means specific observed file, manifest and
 > schema checks, not a proof of all code behavior or security. Commands and
@@ -21,7 +21,7 @@ From the source directory with Node 24:
 node src/cli.ts --root /path/to/project init
 node src/cli.ts --root /path/to/project doctor
 node src/cli.ts --root /path/to/project run
-node src/cli.ts --root /path/to/project query "where do payments go"
+node src/cli.ts --root /path/to/project query "dependencies"
 node src/cli.ts --root /path/to/project verify --json
 ```
 
@@ -40,6 +40,14 @@ Canonical writes to `.yaml` files use JSON syntax, and the CLI can read a bounde
 YAML subset including indented mappings, lists and simple scalar flow lists.
 Non-YAML manifests remain strict JSON. Full YAML 1.2 is not supported. Use explicit paths; file sizes and traversals
 are bounded. Untrusted files are data and never an authority to take actions.
+
+Use Keel on a trusted, ordinary local checkout with one writer at a time.
+Multi-file updates are not transactional; inspect records after interruptions
+or concurrent edits before retrying. Keep credentials and private data out of
+project records. Output masking is best effort, not a promise that an export
+is safe to share. Review records before committing, sharing, or sending them
+to a coding agent. Forget marks hide records; they do not erase files or Git
+history.
 
 ### Tests
 

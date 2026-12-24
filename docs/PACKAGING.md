@@ -36,9 +36,7 @@ invocation is possible when its Node interpreter is on PATH.
 The builder uses Node 24's built-in TypeScript stripping, then rewrites
 supported relative TypeScript module import specifiers to ESM .mjs. The
 wrapper calls the compiled main directly and does not require native
-TypeScript or import.meta.main support at runtime. This is a JavaScript
-compatibility candidate intended for Node 20+; compiler/subprocess tests on
-Node 24 do not constitute actual Node 20 or 22 qualification. No npm
+TypeScript or import.meta.main support at runtime. The portable JavaScript CLI was smoke-tested on Node 24.24.0, 22.24.0 and 20.20.0 across six native hosts; see docs/STATUS.md for the exact runs. Node 20 evidence is legacy compatibility, not a deployment recommendation. No npm
 dependencies are bundled; the user's Node installation is still required.
 
 The private root package.json intentionally does not assign a version. npm
@@ -48,8 +46,8 @@ npm install-tested or published. No registration, release, version bump,
 Python wheel, Homebrew listing, Docker distribution, OS installer or
 signing is included.
 
-Actual native Node 20 and 22 tests on Linux/macOS/Windows, Windows extraction
-and path behavior, and repository-specific integration remain separate
-release gates. Check the portable archive's test results rather than
-assuming universal support. The code executes only explicit local review
+The six-host native tests cover Windows extraction and supported file boundaries.
+Repository-specific integration, package-manager installation, and signed
+release artifacts remain separate gates. Check the verification evidence
+rather than assuming support for every environment. The code executes only explicit local review
 operations; command plans are not automatically run.
