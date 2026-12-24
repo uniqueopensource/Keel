@@ -44,7 +44,7 @@ version assignment has been made.
 | F136 | Plain Markdown reference guidance | Generated and tested |
 | F137–F139 | Automatic agent loading, MCP/HTTP | Not implemented or verified |
 | F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested; not every interactive/usage shape meets original requirements |
-| F145–F149 | Native portability and direct use | Node 24 Linux verified; deterministic plain ESM portable candidate; Node 20/22, Windows/macOS and registry installation not independently qualified |
+| F145–F149 | Native portability and direct use | Six native hosts verified for source Node 24 and portable Node 24/22/20; registry and editor installations remain unqualified |
 | F150 | Template guidance | Recommends reviewed starters only when the operator requests them; no coercion or forced agent behavior |
 
 ## Definition-of-done evidence
@@ -53,7 +53,7 @@ version assignment has been made.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
-- Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 still untested.
+- Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
 - 17 JSON schemas validated with an existing local standards validator (44 good/32 invalid fixtures). Restricted YAML parser and actual CLI document reads tested.
 - Read-only VS Code inspector candidate passes mock command and genuine filesystem tests; no real editor host installed. Local CI entry point verifies the updated example.
 - Example Python CLI executed separately against synthetic data; project memory and a local checkpoint were recorded and resumed. No claim of three model sessions or context reduction.
@@ -61,8 +61,8 @@ version assignment has been made.
 
 ## Release gates still open
 
-Independent review, full YAML and parser qualification, actual Node 20/22 native runtime qualification,
-clean Windows/macOS hosts, documented agent integrations, reproducible published
+Independent review, full YAML and parser qualification, native desktop editor checks,
+documented agent integrations, reproducible published
 artifacts, registry rights/name checks, package-manager and GitHub Actions acceptance,
 public project showcase, measured real-agent context savings, and all external
 hosting/publication. Any additional execution feature requires explicit user control
@@ -122,3 +122,30 @@ The next candidate will use the exact observed Windows ARM64 cache and
 allow a Darwin universal2 tag only when native machine and 64-bit checks
 also pass. The interpreter version check and wheel hash lock remain strict.
 A targeted three-host retest is needed; no production certification claimed.
+
+## Native CLI verification completed
+
+[Targeted run 51500235805](https://github.com/uniqueopensource/Keel/actions/runs/51500235805)
+passed all three remaining native source suites (exact branch commit
+`063e56673be44fe4669ae5783f9c9626515e5438`). Together with the earlier successful
+jobs in run 51499431153, the unchanged CLI implementation achieved:
+
+| Target | Node 24 source suite | Portable Node 24, 22 and 20 |
+|---|---|---|
+| Linux x64 | 94 pass, 0 skip | All pass |
+| Linux ARM64 | 94 pass, 0 skip | All pass |
+| Windows x64 | 94 pass, 0 skip | All pass |
+| Windows ARM64 | 94 pass, 0 skip | All pass |
+| macOS Intel | 94 pass, 0 skip | All pass |
+| macOS Apple Silicon | 94 pass, 0 skip | All pass |
+
+Total: 564 passing source test instances across six hosts, zero failures or
+skips in these successful suites, and 18 passing host/runtime portable
+smokes. Actual native link probes and the independent schema test passed on
+every host. These are combined results from two separate workflow runs,
+not a claim that the earlier full-matrix workflow itself passed.
+The later changes are confined to validator setup and documentation; the
+Keel application implementation and source test files were unchanged.
+No native editor, package registry, broad agent integration, or independent
+production security certification is implied. The GitHub source is public;
+no versioned package release has been made.
