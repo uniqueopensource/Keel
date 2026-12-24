@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Keel links document (format 1)",
+  "description": "Local JSON-compatible YAML structural schema; runtime validation may apply additional safety, provenance, filesystem, and consistency rules.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "path": {
+            "const": ".keel/"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "local",
+              "remote"
+            ]
+          },
+          "used_for": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "name",
+          "repo",
+          "path",
+          "version",
+          "kind",
+          "used_for"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "local"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+                },
+                "version": {
+                  "const": null
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$"
+                },
+                "version": {
+                  "type": "string",
+                  "pattern": "^(?:[0-9a-fA-F]{40,64}|v?[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?)$"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 200
+    }
+  },
+  "required": [
+    "schema_version",
+    "links"
+  ]
+}

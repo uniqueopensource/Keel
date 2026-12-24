@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "template": "cli",
+  "version": "1",
+  "source": "builtin-local",
+  "status": "stdlib-starter",
+  "overrides": [],
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "66fe17d2d115cde3f15db07b66a90796cf105137d645e15804a3103bea976944"
+    },
+    {
+      "path": "README.md",
+      "sha256": "7fd2be5131219fc140c863820fa2c7c49e96300ef1e16944f433470e973e34f2"
+    },
+    {
+      "path": "src/cli.py",
+      "sha256": "bb1f097f5d692705154ea71cc596a68bac47c460476aadf52776fc1b6c6b8f2c"
+    }
+  ],
+  "qualification": "scaffold, actual target validation required"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "keel-reference-inspector",
+  "displayName": "Keel Reference Inspector",
+  "description": "Read-only inspection of explicitly selected local Keel reference metadata.",
+  "private": true,
+  "engines": {"vscode": "^1.85.0"},
+  "main": "./extension.cjs",
+  "categories": ["Other"],
+  "license": "Apache-2.0",
+  "activationEvents": ["onCommand:keel.inspectMetadata"],
+  "capabilities": {
+    "untrustedWorkspaces": {"supported": false},
+    "virtualWorkspaces": {"supported": false}
+  },
+  "contributes": {
+    "commands": [
+      {"command": "keel.inspectMetadata", "title": "Keel: Inspect Local Metadata"}
+    ]
+  }
+}

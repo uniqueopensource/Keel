@@ -1,0 +1,480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Keel run document (format 1)",
+  "description": "Local JSON-compatible YAML structural schema; runtime validation may apply additional safety, provenance, filesystem, and consistency rules.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated": {
+      "type": "boolean"
+    },
+    "commands": {
+      "type": "object",
+      "properties": {
+        "install": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                },
+                "source": {
+                  "type": "string"
+                },
+                "generated": {
+                  "type": "boolean"
+                },
+                "review_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "argv",
+                "source"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                },
+                "source": {
+                  "type": "string"
+                },
+                "generated": {
+                  "type": "boolean"
+                },
+                "review_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "argv",
+                "source"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "test": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                },
+                "source": {
+                  "type": "string"
+                },
+                "generated": {
+                  "type": "boolean"
+                },
+                "review_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "argv",
+                "source"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                },
+                "source": {
+                  "type": "string"
+                },
+                "generated": {
+                  "type": "boolean"
+                },
+                "review_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "argv",
+                "source"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deploy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                },
+                "source": {
+                  "type": "string"
+                },
+                "generated": {
+                  "type": "boolean"
+                },
+                "review_required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "argv",
+                "source"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "install",
+        "run",
+        "test",
+        "build",
+        "deploy"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        },
+        "unknown": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "required",
+        "unknown"
+      ]
+    },
+    "ports": {
+      "type": "array"
+    },
+    "services": {
+      "type": "array"
+    },
+    "generation": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "commands": {
+              "type": "object",
+              "properties": {
+                "install": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "argv": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1024
+                          },
+                          "minItems": 1,
+                          "maxItems": 32
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "generated": {
+                          "type": "boolean"
+                        },
+                        "review_required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "argv",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "run": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "argv": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1024
+                          },
+                          "minItems": 1,
+                          "maxItems": 32
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "generated": {
+                          "type": "boolean"
+                        },
+                        "review_required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "argv",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "test": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "argv": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1024
+                          },
+                          "minItems": 1,
+                          "maxItems": 32
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "generated": {
+                          "type": "boolean"
+                        },
+                        "review_required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "argv",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "build": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "argv": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1024
+                          },
+                          "minItems": 1,
+                          "maxItems": 32
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "generated": {
+                          "type": "boolean"
+                        },
+                        "review_required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "argv",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "deploy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "argv": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1024
+                          },
+                          "minItems": 1,
+                          "maxItems": 32
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "generated": {
+                          "type": "boolean"
+                        },
+                        "review_required": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "argv",
+                        "source"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "install",
+                "run",
+                "test",
+                "build",
+                "deploy"
+              ]
+            },
+            "env_observations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "generated": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "name",
+                  "path",
+                  "generated"
+                ]
+              }
+            }
+          },
+          "required": [
+            "commands"
+          ]
+        }
+      },
+      "required": [
+        "snapshot"
+      ]
+    },
+    "execution": {
+      "const": "review-only"
+    },
+    "env_observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+          },
+          "generated": {
+            "const": true
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "generated"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "commands",
+    "environment",
+    "ports",
+    "services",
+    "generation"
+  ]
+}

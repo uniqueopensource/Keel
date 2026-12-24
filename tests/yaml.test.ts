@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseKeelData, parseStrictJson } from '../src/yaml.ts';
+
+test('strict JSON supports nested ordinary data and no prototype mutation', () => {
+  const doc = { config: { schema_version: 1, enabled: true, refs: ['a', 'b', null] }, count: 0.25 };
+  const actual = parseKeelData(JSON.stringify(doc, null, 2));
+  assert.deepEqual(actual, doc);
+  assert.equal(Object.getPrototypeOf(actual), Object.prototype);
+});
+test('read realistic block YAML including compact sequence mappings', () => {
+  const actual = parseKeelData(`# Explicit project data\nschema_version: 1\ntasks:\n  - id: setup\n    title: Review code\n    status: todo\n    files: [src/main.py, README.md]\n    decisions:\n      - decision-one\n  - id: design\n    title: 'Don''t overwrite'\n    status: doing\n    files: []\n    verified: false\n`);
+  assert.deepEqual(actual, { schema_version: 1, tasks: [{ id: 'setup', title: 'Review code', status: 'todo', files: ['src/main.py','README.md'], decisions: ['decision-one'] }, { id: 'design', title: "Don't overwrite", status: 'doing', files: [], verified: false }] });
+});
+test('single quoted strings, quoted keys, CRLF, comments and full JSON flow values', () => {
+  const s = 'name: "quoted # text" # remove this\r\n"display: key": \'a, b\'\r\nurl: https://example.invalid/path#fragment\r\nquote: It\'s a note # comment\r\nobjects: [{"nested": [1,2]}]\r\n';
+  assert.deepEqual(parseKeelData(s), {name:'quoted # text','display: key':'a, b',url:'https://example.invalid/path#fragment',quote:"It's a note",objects:[{nested:[1,2]}]});
+});
+test('flat YAML flow list supports common scalar values and quoted commas', () => {
+  assert.deepEqual(parseKeelData('[web, api, "x,y", \'Don\'\'t\', 42, true, null]'), ['web','api','x,y',"Don't",42,true,null]);
+  assert.deepEqual(parseKeelData('members: [web, api] # owners\nempty: {}\nflags: []\n'), {members:['web','api'],empty:{},flags:[]});
+});
+test('YAML-specific implicit types are retained as text', () => {
+  assert.deepEqual(parseKeelData('date: 2026-12-24\nyesno: yes\nonoff: off\noctal: 012\nhex: 0x10\nspecial: .inf\nfloat: 1.25\nboolean: true\nnone: null\n'), {date:'2026-12-24',yesno:'yes',onoff:'off',octal:'012',hex:'0x10',special:'.inf',float:1.25,boolean:true,none:null});
+});
+test('duplicate keys are rejected in block, quoted, compact and nested JSON objects', () => {
+  const invalid = ['a: 1\na: 2', 'a: 1\n"a": 2', 'tasks:\n  - id: a\n    id: b', '{"a":1,"a":2}', '{"x":{"y":1,"y":2}}', 'a: {"x":1,"\\u0078":2}', '[{"a":1,"a":2}]'];
+  for (const doc of invalid) assert.throws(() => parseKeelData(doc), /duplicate|nested YAML/);
+});
+test('reject anchors, aliases, custom tags, merge keys, directives and multi-documents', () => {
+  for (const doc of ['a: &anchor\nb: *anchor', 'a: *alias', 'a: !custom x','a: !','a: &','a: *', 'a: |\n  text', 'a: >\n  text', '<<: {}', '"<<": {}', 'a: 1\n---\nb: 2','---\na: 1', 'a: 1\n...', '%YAML 1.2\na: 1','%TAG ! something\na: 1']) assert.throws(() => parseKeelData(doc));
+});
+test('dangerous object keys and fabricated nested flow mappings are rejected', () => {
+  for(const doc of ['__proto__: x','constructor: x','"prototype": x','{"\\u005f_proto__": {"polluted":true}}', '{"__proto__":{"polluted":true}}', 'a: [{x: true}]','a: [one, {"constructor":{}}]', 'a: {x: y}']) assert.throws(() => parseKeelData(doc));
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+});
+test('malformed indentation, incomplete values, tabs and malformed collections fail closed', () => {
+  for(const doc of [' root: x','a:\nnext: x','a: 1\n  wrong: 2','a:\n  - one\n  key: value','a:\n\tkey: value','a: [one, ]','a: [one,,two]','a: [one, "wrong\\]','a: "unfinished','a: \'unfinished','a: 1\nb:', '{"a":1,}', 'a: 1\rnext: 2','a: x\x00y', '[x\x00y]']) assert.throws(() => parseKeelData(doc));
+});
+test('bounds for deeply nested data, oversize documents and unsafe integer values', () => {
+  for(const doc of ['['.repeat(33)+'0'+']'.repeat(33),'x: '+'y'.repeat(1024*1024),'{"a":9007199254740993}','a: 1e999','a: ['+'0,'.repeat(10000)+'0]','"'+ 'a'.repeat(257)+'": true']) assert.throws(() => parseKeelData(doc));
+});
+test('errors do not echo the source or supplied data', () => {
+  assert.throws(() => parseKeelData('a: "fictional-value-without-closing-quote'), e=>e instanceof Error && !e.message.includes('fictional-value'));
+});
+
+test('JSON-only mode never accepts YAML-shaped manifests or relaxed flow syntax', () => {
+  for(const doc of ['name: fixture', '[web, api]', '{"a":1,"a":2}', '{"a":1,}']) {
+    assert.throws(() => parseStrictJson(doc));
+    assert.throws(() => parseKeelData(doc,{jsonOnly:true}));
+  }
+  assert.deepEqual(parseStrictJson('{"a":[1,"two"]}'),{a:[1,'two']});
+});

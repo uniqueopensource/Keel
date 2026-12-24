@@ -1,0 +1,21 @@
+# REVIEW SAMPLE ONLY: Not installed in .github/workflows.
+# Run only in the repository hosting this reviewed Keel code.
+# Replace REVIEWED_CHECKOUT_COMMIT with a reviewed immutable actions/checkout SHA.
+name: Keel example verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@REVIEWED_CHECKOUT_COMMIT
+        with:
+          persist-credentials: false
+      - name: Check bundled example with preinstalled Node
+        shell: bash
+        run: |
+          node --version
+          sh integrations/ci/verify-local.sh

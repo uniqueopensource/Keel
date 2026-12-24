@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "dialect": "https://json-schema.org/draft/2020-12/schema",
+  "schemas": [
+    {
+      "path": ".keel/architecture.yaml",
+      "schema": "architecture.schema.json"
+    },
+    {
+      "path": ".keel/run.yaml",
+      "schema": "run.schema.json"
+    },
+    {
+      "path": ".keel/config.yaml",
+      "schema": "config.schema.json"
+    },
+    {
+      "path": ".keel/conventions.yaml",
+      "schema": "conventions.schema.json"
+    },
+    {
+      "path": ".keel/gotchas.yaml",
+      "schema": "gotchas.schema.json"
+    },
+    {
+      "path": ".keel/ownership.yaml",
+      "schema": "ownership.schema.json"
+    },
+    {
+      "path": ".keel/state.yaml",
+      "schema": "state.schema.json"
+    },
+    {
+      "path": ".keel/progress.yaml",
+      "schema": "progress.schema.json"
+    },
+    {
+      "path": ".keel/template.yaml",
+      "schema": "template.schema.json"
+    },
+    {
+      "path": ".keel/links.yaml",
+      "schema": "links.schema.json"
+    },
+    {
+      "path": ".keel/workspace.yaml",
+      "schema": "workspace.schema.json"
+    },
+    {
+      "path": ".keel/decisions/*.yaml",
+      "schema": "decision.schema.json"
+    },
+    {
+      "path": ".keel/memory/*.yaml",
+      "schema": "memory.schema.json"
+    },
+    {
+      "path": ".keel/evals/*.yaml",
+      "schema": "eval.schema.json"
+    },
+    {
+      "path": ".keel/playbooks/*.yaml",
+      "schema": "playbook.schema.json"
+    },
+    {
+      "path": ".keel/policies/*.yaml",
+      "schema": "policy.schema.json"
+    },
+    {
+      "path": ".keel/workspace/checkpoints/*.yaml",
+      "schema": "workspace-checkpoint.schema.json"
+    }
+  ]
+}

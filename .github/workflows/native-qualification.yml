@@ -1,0 +1,83 @@
+# LOCAL CANDIDATE ONLY: copy to .github/workflows after approval, verified free allowance,
+# review of exact source and pinned actions. No automatic trigger or repository mutation.
+name: Keel private native qualification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.label }} / source Node24 + portable Node24,22,20
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - label: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - label: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - label: windows-2025
+            platform: win32
+            arch: x64
+          - label: windows-11-arm
+            platform: win32
+            arch: arm64
+          - label: macos-15-intel
+            platform: darwin
+            arch: x64
+          - label: macos-15
+            platform: darwin
+            arch: arm64
+    steps:
+      - name: Checkout exact manually dispatched commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Pinned native Node24 compiler and test runtime
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.24.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Native source tests and link capability
+        run: node qualification/native.mjs source ${{ matrix.platform }} ${{ matrix.arch }} 24.24.0
+      - name: Build twice and verify deterministic portable archive
+        if: ${{ !cancelled() }}
+        run: node qualification/native.mjs build ${{ matrix.platform }} ${{ matrix.arch }} 24.24.0
+      - name: Native Node24 portable smoke and file-system bounds
+        if: ${{ !cancelled() }}
+        run: node qualification/native.mjs portable ${{ matrix.platform }} ${{ matrix.arch }} 24.24.0
+      - name: Pinned native Node22 runtime
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22.24.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Native Node22 same portable artifact smoke
+        if: ${{ !cancelled() }}
+        run: node qualification/native.mjs portable ${{ matrix.platform }} ${{ matrix.arch }} 22.24.0
+      - name: Pinned native Node20 legacy runtime
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '20.20.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Native Node20 same portable artifact compatibility smoke (legacy only)
+        if: ${{ !cancelled() }}
+        run: node qualification/native.mjs portable ${{ matrix.platform }} ${{ matrix.arch }} 20.20.0

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Keel gotchas document (format 1)",
+  "description": "Local JSON-compatible YAML structural schema; runtime validation may apply additional safety, provenance, filesystem, and consistency rules.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "gotchas": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "gotchas"
+  ]
+}

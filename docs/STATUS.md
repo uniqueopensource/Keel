@@ -1,0 +1,84 @@
+# Keel qualification status
+
+Expanded local source reference, not a production release. Tested with Node 24.24.0 on
+Linux. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
+network, runtime dependencies, build process, or service is required for the
+local reference CLI. No registry publication, native third-party integration qualification, or application release
+version assignment has been made.
+
+## Requested 150 features: scope ledger
+
+| Feature IDs | Current scope | Qualification |
+|---|---|---|
+| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection |
+| F004–F005 | Declared test/build command plans | Locally tested; no command execution |
+| F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations; no external service inference, values, or semantic parser |
+| F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
+| F013 | Decisions inferred from PR/commit history | Not implemented |
+| F014–F025 | Plain local notes/spec directories, state, progress, links, config | Tested; explicit state/task and decision records now editable |
+| F026–F030 | Paths, schemas, declared metadata drift, JSON result | Tested; no proof commands runnable or owner identities valid |
+| F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
+| F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
+| F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
+| F045–F050 | Redacted JSON/Markdown export, context, recent memory, resume | Tested locally; not model-specific optimization |
+| F051–F061 | Append-only memory/checkpoint, next notes, handoffs, forget marks, merge review plan | Tested local records; no Git commit/tag, destructive deletion, automatic merge, or cross-agent guarantee |
+| F062–F065 | Schema and cross-reference lint on bounded JSON/YAML data | Tested; 17 interoperable Draft 2020-12 schemas, not full YAML 1.2 |
+| F066 | Metadata diff | Tested, not Git history diff |
+| F067–F068 | Prerequisite plan and fixed-tool presence check via doctor | Tested; no version probe, launch or auto-install |
+| F069 | Supported local import edges, declared dependencies and path graph data | Tested; no semantic graph proof or graphical UI |
+| F070–F071 | Watch/guard | Not implemented; no automatic hooks or daemon |
+| F072–F074 | Local template list/show/search | Tested |
+| F075–F076 | Remote import/publication | Not implemented |
+| F077–F083 | Ten local starters, initialization, diff/update preview | Tested schema generation; no overwrite/merge, dependency installation or universal framework build claim |
+| F084–F088 | Review-only playbooks, list/show/run/add/new | Tested; no step execution |
+| F089 | Playbook publication | Not implemented |
+| F090–F092 | Search, validated checklist format, thirteen built-ins | Tested |
+| F093–F098 | Eval records, list/show/compare/report | Tested; provenance user-reported, not independent evidence |
+| F099–F106 | Explicit local workspace and member verification/checkpoint/resume | Tested three-repo drift; local notes only |
+| F107–F112 | Local and pinned inert remote reference metadata, graph | Tested local validation, no remote fetch/cache |
+| F113–F117 | Typed policy listing, definition, validation | Tested; no unrestricted rule runtime |
+| F118 | Ownership, paths, drift, explicit synthetic marker detection | Partial; no general secret/license audit or compliance certification |
+| F119–F123 | Bundled catalog browse and explicit local install | 23 local entries; copy bundled starter or review-only playbook, no remote Hub/publish/HTTP |
+| F124–F127 | Built-in heuristic Python/Node/Go observations | Tested; extensible adapter interface/tree-sitter not implemented |
+| F128–F135 | Local read-only CI script and inactive reviewed workflow sample | Local verify passes; no hosted Action/App/badge publication |
+| F136 | Plain Markdown reference guidance | Generated and tested |
+| F137–F139 | Automatic agent loading, MCP/HTTP | Not implemented or verified |
+| F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested; not every interactive/usage shape meets original requirements |
+| F145–F149 | Native portability and direct use | Node 24 Linux verified; deterministic plain ESM portable candidate; Node 20/22, Windows/macOS and registry installation not independently qualified |
+| F150 | Template guidance | Recommends reviewed starters only when the operator requests them; no coercion or forced agent behavior |
+
+## Definition-of-done evidence
+
+- Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
+- Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
+- Three workspace members tested with one deliberately drifted member.
+- Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
+- Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 still untested.
+- 17 JSON schemas validated with an existing local standards validator (44 good/32 invalid fixtures). Restricted YAML parser and actual CLI document reads tested.
+- Read-only VS Code inspector candidate passes mock command and genuine filesystem tests; no real editor host installed. Local CI entry point verifies the updated example.
+- Example Python CLI executed separately against synthetic data; project memory and a local checkpoint were recorded and resumed. No claim of three model sessions or context reduction.
+- Local eval records distinguish user reports from independent verification. No command execution, deployment, package install, Git hook, Git write, external networking, remote imports or agent orchestration.
+
+## Release gates still open
+
+Independent review, full YAML and parser qualification, actual Node 20/22 native runtime qualification,
+clean Windows/macOS hosts, documented agent integrations, reproducible published
+artifacts, registry rights/name checks, package-manager and GitHub Actions acceptance,
+public project showcase, measured real-agent context savings, and all external
+hosting/publication. Any additional execution feature requires explicit user control
+and a separate security design/review; do not treat local data as permission.
+
+## Qualification continuation (24 December 2026)
+
+- Native Linux x64, Node 24.24.0: **94 source tests passed, zero skips**. The strict
+  host probe confirmed file and directory symbolic links and hardlinks.
+- Final compiled portable archive: SHA-256
+  `7d6eed37b862c9275f3346d86257ba9ee4a47bda877e011054cbc7bce704ccff`;
+  deterministic repeated build and actual extracted CLI boundary smoke both passed.
+- Two editor-host *staging* tests passed. No genuine desktop editor was available.
+- Independent local boundary review added canonical read/write checks, temp-file
+  cleanup tests and malformed-record handling. No independent security certification;
+  concurrent changes and multi-document crash recovery remain limitations.
+- The six-host candidate is in `qualification/`; not installed or dispatched.
+  Private GitHub Actions free allowance and owner approval must be verified before
+  hosted qualification. No Windows/macOS/ARM64 result has been obtained.

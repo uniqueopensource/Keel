@@ -1,0 +1,1 @@
+{"name":"keel-local-reference","private":true,"type":"module","description":"Portable local codebase specification and memory reference","bin":{"keel":"./src/cli.ts"},"engines":{"node":">=24"},"scripts":{"test":"node --test tests/*.test.ts","keel":"node src/cli.ts"},"license":"Apache-2.0"}

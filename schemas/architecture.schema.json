@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Keel architecture document (format 1)",
+  "description": "Local JSON-compatible YAML structural schema; runtime validation may apply additional safety, provenance, filesystem, and consistency rules.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated": {
+      "type": "boolean"
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        },
+        "frameworks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "languages",
+        "frameworks"
+      ]
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+          },
+          "language": {
+            "type": "string"
+          },
+          "entry_point": {
+            "type": "boolean"
+          },
+          "generated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "language",
+          "entry_point"
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "constraint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ecosystem"
+        ]
+      }
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "manifests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+          }
+        },
+        "source_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "bounded-manifest-and-path-metadata"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "kind"
+      ]
+    },
+    "generation": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "object",
+              "properties": {
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "frameworks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                }
+              },
+              "required": [
+                "languages",
+                "frameworks"
+              ]
+            },
+            "modules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "entry_point": {
+                    "type": "boolean"
+                  },
+                  "generated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "path",
+                  "language",
+                  "entry_point"
+                ]
+              }
+            },
+            "dependencies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                  },
+                  "ecosystem": {
+                    "type": "string"
+                  },
+                  "generated": {
+                    "type": "boolean"
+                  },
+                  "constraint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "ecosystem"
+                ]
+              }
+            },
+            "relationships": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "kind": {
+                    "const": "local-import"
+                  },
+                  "generated": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "kind",
+                  "generated"
+                ]
+              }
+            },
+            "source_coverage": {
+              "type": "object",
+              "properties": {
+                "inspected": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kind": {
+                  "const": "bounded-lexical-local-reference-v1"
+                },
+                "unknown": {
+                  "const": true
+                }
+              },
+              "required": [
+                "inspected",
+                "skipped",
+                "kind",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "project",
+            "modules",
+            "dependencies"
+          ]
+        }
+      },
+      "required": [
+        "snapshot"
+      ]
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\u0000-\\u001f\\u007f]+$"
+          },
+          "kind": {
+            "const": "local-import"
+          },
+          "generated": {
+            "const": true
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind",
+          "generated"
+        ]
+      }
+    },
+    "source_coverage": {
+      "type": "object",
+      "properties": {
+        "inspected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "const": "bounded-lexical-local-reference-v1"
+        },
+        "unknown": {
+          "const": true
+        }
+      },
+      "required": [
+        "inspected",
+        "skipped",
+        "kind",
+        "unknown"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "project",
+    "modules",
+    "dependencies",
+    "observation",
+    "generation"
+  ]
+}

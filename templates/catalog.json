@@ -1,0 +1,478 @@
+{
+  "schema_version": 1,
+  "templates": [
+    {
+      "id": "web-app",
+      "version": 1,
+      "title": "Web application",
+      "summary": "Minimal Next.js/React TypeScript source layout. Choose and review compatible Next.js, React, React DOM and TypeScript versions before installing. No dependency is installed by Keel.",
+      "status": "scaffold-only",
+      "stack": [
+        "nextjs",
+        "react",
+        "typescript"
+      ],
+      "checks": [
+        "Select and pin reviewed dependencies.",
+        "Install them using your approved package manager.",
+        "Run the development and build commands manually."
+      ],
+      "files": {
+        "package.json": "{\n  \"name\": \"keel-web-app\",\n  \"private\": true,\n  \"scripts\": {\n    \"dev\": \"next dev\",\n    \"build\": \"next build\",\n    \"start\": \"next start\"\n  }\n}\n",
+        "app/page.tsx": "export default function Home() {\n  return <main><h1>Welcome</h1><p>This is your Keel project.</p></main>;\n}\n",
+        "app/layout.tsx": "import type { ReactNode } from 'react';\nexport default function Layout({ children }: { children: ReactNode }) {\n  return <html lang=\"en\"><body>{children}</body></html>;\n}\n",
+        ".gitignore": "node_modules/\n.next/\n.env*\n",
+        "README.md": "# Web application\n\nMinimal Next.js/React TypeScript source layout. Choose and review compatible Next.js, React, React DOM and TypeScript versions before installing. No dependency is installed by Keel.\n\nStatus: scaffold-only.\n\n## Manual verification\n- Select and pin reviewed dependencies.\n- Install them using your approved package manager.\n- Run the development and build commands manually.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "api",
+      "version": 1,
+      "title": "API starter",
+      "summary": "A local Python HTTP API skeleton with a bounded health route, using only the standard library. FastAPI or Express integration is deferred.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "http-server",
+        "openapi"
+      ],
+      "checks": [
+        "Review src/api.py.",
+        "If desired, run python src/api.py locally; check /health."
+      ],
+      "files": {
+        "src/api.py": "from http.server import BaseHTTPRequestHandler, HTTPServer\nimport json\n\nclass Handler(BaseHTTPRequestHandler):\n    def do_GET(self):\n        if self.path != '/health':\n            self.send_error(404)\n            return\n        body = json.dumps({'status': 'ok'}).encode()\n        self.send_response(200)\n        self.send_header('Content-Type', 'application/json')\n        self.send_header('Content-Length', str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n\nif __name__ == '__main__':\n    HTTPServer(('127.0.0.1', 8000), Handler).serve_forever()\n",
+        "openapi.json": "{\n  \"openapi\": \"3.1.0\",\n  \"info\": {\n    \"title\": \"Local health API\",\n    \"version\": \"0.0.0\"\n  },\n  \"paths\": {\n    \"/health\": {\n      \"get\": {\n        \"responses\": {\n          \"200\": {\n            \"description\": \"Healthy\"\n          }\n        }\n      }\n    }\n  }\n}\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# API starter\n\nA local Python HTTP API skeleton with a bounded health route, using only the standard library. FastAPI or Express integration is deferred.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Review src/api.py.\n- If desired, run python src/api.py locally; check /health.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "cli",
+      "version": 1,
+      "title": "CLI starter",
+      "summary": "A small Python standard-library CLI with a version-free greeting command.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "argparse"
+      ],
+      "checks": [
+        "Run python src/cli.py --help manually.",
+        "Run python src/cli.py --name developer manually."
+      ],
+      "files": {
+        "src/cli.py": "import argparse\n\ndef main():\n    parser = argparse.ArgumentParser(description='Keel starter CLI')\n    parser.add_argument('--name', default='world')\n    args = parser.parse_args()\n    print(f'Hello, {args.name}!')\n\nif __name__ == '__main__':\n    main()\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# CLI starter\n\nA small Python standard-library CLI with a version-free greeting command.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run python src/cli.py --help manually.\n- Run python src/cli.py --name developer manually.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "library",
+      "version": 1,
+      "title": "Library starter",
+      "summary": "A small dependency-free Python package with a pure function and a unittest.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "unittest"
+      ],
+      "checks": [
+        "Run python -m unittest manually.",
+        "Set real package name and version before packaging."
+      ],
+      "files": {
+        "keel_starter/__init__.py": "def normalize(value: str) -> str:\n    return value.strip().lower()\n",
+        "test_library.py": "import unittest\nfrom keel_starter import normalize\n\nclass LibraryTests(unittest.TestCase):\n    def test_normalize(self):\n        self.assertEqual(normalize('  HELLO  '), 'hello')\n\nif __name__ == '__main__':\n    unittest.main()\n",
+        "pyproject.toml": "[project]\nname = \"keel-starter-library\"\nversion = \"0.0.0\"\nrequires-python = \">=3.10\"\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# Library starter\n\nA small dependency-free Python package with a pure function and a unittest.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run python -m unittest manually.\n- Set real package name and version before packaging.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "monorepo",
+      "version": 1,
+      "title": "Monorepo starter",
+      "summary": "A minimal JavaScript workspace skeleton using npm workspaces. No Turborepo/Nx execution or installation.",
+      "status": "stdlib-starter",
+      "stack": [
+        "node",
+        "npm-workspaces"
+      ],
+      "checks": [
+        "Run node --test manually.",
+        "Choose any additional monorepo tooling explicitly."
+      ],
+      "files": {
+        "package.json": "{\n  \"name\": \"keel-monorepo\",\n  \"private\": true,\n  \"workspaces\": [\n    \"packages/*\"\n  ],\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+        "packages/shared/package.json": "{\n  \"name\": \"keel-shared\",\n  \"version\": \"0.0.0\",\n  \"type\": \"module\",\n  \"exports\": \"./index.mjs\"\n}\n",
+        "packages/shared/index.mjs": "export const greeting = (name) => `Hello, ${name}!`;\n",
+        "packages/shared/test.mjs": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {greeting} from './index.mjs';\ntest('greeting',()=>assert.equal(greeting('Keel'),'Hello, Keel!'));\n",
+        ".gitignore": "node_modules/\n.env\n",
+        "README.md": "# Monorepo starter\n\nA minimal JavaScript workspace skeleton using npm workspaces. No Turborepo/Nx execution or installation.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run node --test manually.\n- Choose any additional monorepo tooling explicitly.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "mobile",
+      "version": 1,
+      "title": "Mobile starter",
+      "summary": "A Flutter source scaffold. Platform directories, SDK configuration, signing and store review are not generated or qualified.",
+      "status": "scaffold-only",
+      "stack": [
+        "flutter",
+        "dart"
+      ],
+      "checks": [
+        "Install a reviewed Flutter SDK separately.",
+        "Create platform directories and review all generated settings.",
+        "Build and test on intended device platforms."
+      ],
+      "files": {
+        "pubspec.yaml": "name: keel_mobile_starter\ndescription: Local Flutter source scaffold\npublish_to: none\nversion: 0.0.0\nenvironment:\n  sdk: '>=3.0.0 <4.0.0'\ndependencies:\n  flutter:\n    sdk: flutter\n",
+        "lib/main.dart": "import 'package:flutter/material.dart';\nvoid main() => runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Keel')))));\n",
+        ".gitignore": ".dart_tool/\nbuild/\n.env\n",
+        "README.md": "# Mobile starter\n\nA Flutter source scaffold. Platform directories, SDK configuration, signing and store review are not generated or qualified.\n\nStatus: scaffold-only.\n\n## Manual verification\n- Install a reviewed Flutter SDK separately.\n- Create platform directories and review all generated settings.\n- Build and test on intended device platforms.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "data-ml",
+      "version": 1,
+      "title": "Data analysis starter",
+      "summary": "A tiny reproducible Python data-analysis example using an in-repo synthetic CSV. No model training or network access.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "csv",
+        "synthetic-data"
+      ],
+      "checks": [
+        "Run python analysis.py manually and expect 2.0.",
+        "Record provenance and license before incorporating real data."
+      ],
+      "files": {
+        "data/example.csv": "value\n1\n2\n3\n",
+        "analysis.py": "import csv\nfrom pathlib import Path\n\nif __name__ == '__main__':\n    with (Path(__file__).parent / 'data' / 'example.csv').open(newline='') as source:\n        values = [int(row['value']) for row in csv.DictReader(source)]\n    print(sum(values) / len(values))\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# Data analysis starter\n\nA tiny reproducible Python data-analysis example using an in-repo synthetic CSV. No model training or network access.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run python analysis.py manually and expect 2.0.\n- Record provenance and license before incorporating real data.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "docs-site",
+      "version": 1,
+      "title": "Documentation starter",
+      "summary": "A simple static documentation site, no build pipeline or external assets.",
+      "status": "static-starter",
+      "stack": [
+        "html"
+      ],
+      "checks": [
+        "Open index.html locally and review its output.",
+        "Choose hosting separately."
+      ],
+      "files": {
+        "index.html": "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>Keel Docs</title><main><h1>Documentation</h1><p>Describe your project here.</p></main></html>\n",
+        ".gitignore": ".env\n",
+        "README.md": "# Documentation starter\n\nA simple static documentation site, no build pipeline or external assets.\n\nStatus: static-starter.\n\n## Manual verification\n- Open index.html locally and review its output.\n- Choose hosting separately.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "fullstack",
+      "version": 1,
+      "title": "Full-stack starter",
+      "summary": "A local web and API source skeleton with a synthetic SQLite example. External services, Compose, deployment and authentication are not configured.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "sqlite",
+        "html"
+      ],
+      "checks": [
+        "Run python api/storage.py manually and expect 1.",
+        "Define your actual API, database, identity and deployment boundaries before connecting services."
+      ],
+      "files": {
+        "api/storage.py": "import sqlite3\n\ndef sample():\n    with sqlite3.connect(':memory:') as db:\n        return db.execute('SELECT 1').fetchone()[0]\n\nif __name__ == '__main__':\n    print(sample())\n",
+        "web/index.html": "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>Full stack</title><h1>Full stack starter</h1></html>\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# Full-stack starter\n\nA local web and API source skeleton with a synthetic SQLite example. External services, Compose, deployment and authentication are not configured.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run python api/storage.py manually and expect 1.\n- Define your actual API, database, identity and deployment boundaries before connecting services.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    },
+    {
+      "id": "agent",
+      "version": 1,
+      "title": "Memory-first project",
+      "summary": "A small local project with an illustrative human-reviewed work stream. No external agent or automated workflow is included.",
+      "status": "stdlib-starter",
+      "stack": [
+        "python",
+        "memory-first"
+      ],
+      "checks": [
+        "Run python src/main.py manually.",
+        "Review .keel/state.yaml and .keel/progress.yaml after init."
+      ],
+      "files": {
+        "src/main.py": "def format_status(message):\n    return message.strip()\n\nif __name__ == '__main__':\n    print(format_status('Ready for human review'))\n",
+        ".gitignore": "__pycache__/\n.venv/\n.env\n",
+        "README.md": "# Memory-first project\n\nA small local project with an illustrative human-reviewed work stream. No external agent or automated workflow is included.\n\nStatus: stdlib-starter.\n\n## Manual verification\n- Run python src/main.py manually.\n- Review .keel/state.yaml and .keel/progress.yaml after init.\n\nThis scaffold is local source only. Keel does not install dependencies, execute commands, deploy, or claim that a third-party platform accepted it. Review the files and commands before use.\n"
+      }
+    }
+  ],
+  "playbooks": [
+    {
+      "schema_version": 1,
+      "name": "add-api-endpoint",
+      "description": "Add an API endpoint",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review current architecture and existing route conventions.",
+        "Propose the route and validation schema for review.",
+        "Update the selected route implementation and tests after approval.",
+        "Record the reviewed change and evidence."
+      ],
+      "checks": [
+        "Validate inputs and expected status codes.",
+        "Review test evidence."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "add-db-migration",
+      "description": "Plan a database migration",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review the schema and documented migration conventions.",
+        "Draft a reversible migration for review against synthetic data.",
+        "Have an authorized operator review the rollback plan."
+      ],
+      "checks": [
+        "Existing backups and rollback plan reviewed.",
+        "Synthetic-data tests reviewed."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "add-feature-flag",
+      "description": "Add a feature flag",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review the project's flag conventions.",
+        "Document the default, ownership, rollout and removal conditions.",
+        "Review testing for both flag states."
+      ],
+      "checks": [
+        "Both flag states evaluated.",
+        "Fallback behavior documented."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "cut-release",
+      "description": "Prepare a release",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review version, changelog, qualification and license evidence.",
+        "Prepare a release candidate for human review.",
+        "Record outstanding distribution approvals."
+      ],
+      "checks": [
+        "Exact artifact hashes and actual tests recorded.",
+        "Publishing requires authorized user action."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "bump-version",
+      "description": "Propose a version change",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review existing version and release policy.",
+        "Propose a version and affected files.",
+        "Request explicit approval before changing released artifacts."
+      ],
+      "checks": [
+        "Version policy and changelog reviewed."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "fix-flaky-test",
+      "description": "Investigate an intermittent test",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Use controlled local fixtures.",
+        "Record reproduction conditions.",
+        "Review possible root causes and regression coverage."
+      ],
+      "checks": [
+        "Distinguish observed results from hypotheses."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "add-ci-job",
+      "description": "Design a CI check",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review the workflow requirements and current permissions.",
+        "Draft a minimal proposed job and inspect its inputs and outputs.",
+        "Have an authorized maintainer review it before enabling."
+      ],
+      "checks": [
+        "Read-only permissions where feasible.",
+        "No untrusted code execution or credentials."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "rotate-secret",
+      "description": "Plan credential rotation",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Record only the credential identifier and accountable owner, never the secret value.",
+        "Refer the rotation to an authorized operator through the approved credential manager.",
+        "Review verification and rollback evidence without copying credentials."
+      ],
+      "checks": [
+        "No secret values in files, notes or logs.",
+        "Rotation and external account changes performed only by authorized operator."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "add-dependency",
+      "description": "Evaluate a dependency",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review the requirement, licensing, and version provenance.",
+        "Propose the smallest reviewed change.",
+        "Review actual installation and tests separately."
+      ],
+      "checks": [
+        "License and provenance reviewed."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "remove-dependency",
+      "description": "Review dependency removal",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review documented usage.",
+        "Plan removal and regression checks.",
+        "Record test evidence."
+      ],
+      "checks": [
+        "Existing public interfaces accounted for."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "upgrade-dependency",
+      "description": "Evaluate a dependency update",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Review the pinned version and upstream compatibility notes.",
+        "Propose a reviewed update.",
+        "Record regression and compatibility evidence."
+      ],
+      "checks": [
+        "License and compatibility reviewed."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "write-decision",
+      "description": "Record an architectural decision",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Describe context, decision, tradeoffs and consequences.",
+        "Separate facts from assumptions.",
+        "Record date and reviewer."
+      ],
+      "checks": [
+        "No credentials or private data."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    },
+    {
+      "schema_version": 1,
+      "name": "write-postmortem",
+      "description": "Draft a factual postmortem",
+      "trigger": "Explicit request from an authorized project operator",
+      "steps": [
+        "Document observed impact and verified chronology.",
+        "Separate findings from hypotheses.",
+        "Identify follow-up owners and review needs."
+      ],
+      "checks": [
+        "Avoid personal or confidential details.",
+        "Review claims with affected stakeholders."
+      ],
+      "files": [],
+      "handoff": [
+        "Record decisions and evidence in the relevant Keel project records."
+      ],
+      "kind": "review-checklist"
+    }
+  ]
+}
