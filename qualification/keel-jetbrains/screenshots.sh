@@ -157,6 +157,98 @@ print("Continuation was not unambiguously recognized; no click.")
 sys.exit(1)
 PYCONSENT
 }
+# Multi-variant recognition of exact decline labels on the already observed
+# optional Data Sharing dialog. Never identify or click the affirmative button.
+click_decline_telemetry() {
+  python3 - "$WORK/current.png" <<'PYDECLINE'
+import csv,io,re,subprocess,sys
+from pathlib import Path
+src=Path(sys.argv[1])
+def ocr(path,psm):
+    r=subprocess.run(["tesseract",str(path),"stdout","--psm",str(psm),"tsv"],capture_output=True,text=True,check=True)
+    return list(csv.DictReader(io.StringIO(r.stdout),delimiter="\t"))
+rows=ocr(src,11)
+heading=None
+groups={}
+for r in rows:
+    if r.get("text","").strip(): groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
+for g in groups.values():
+    if " ".join(r["text"] for r in g).strip().lower()=="data sharing":
+        heading=max(int(r["top"])+int(r["height"]) for r in g);break
+if heading is None:
+    print("No uniquely recognized DATA SHARING heading");sys.exit(1)
+x0=0;y0=heading+25
+crop=Path("telemetry-below-heading.png")
+subprocess.run(["convert",str(src),"-crop",f"1440x{900-y0}+0+{y0}","+repage",str(crop)],check=True)
+transforms=[
+ ("sharp",["-resize","300%","-unsharp","0x1"]),
+ ("gray",["-colorspace","gray","-contrast-stretch","1%x1%","-resize","300%","-unsharp","0x1"]),
+ ("red-threshold",["-channel","R","-separate","+channel","-threshold","67%","-resize","300%"]),
+ ("gray-threshold",["-colorspace","gray","-threshold","72%","-resize","300%"]),
+ ("red",["-channel","R","-separate","+channel","-contrast-stretch","1%x1%","-resize","300%"]),
+ ("inverse",["-colorspace","gray","-negate","-contrast-stretch","1%x1%","-resize","300%"])
+]
+hits=[]
+for name,args in transforms:
+    variant=Path("telemetry-"+name+".png")
+    subprocess.run(["convert",str(crop),*args,str(variant)],check=True)
+    for psm in (6,11,12):
+        rr=ocr(variant,psm); groups={}
+        for r in rr:
+            if r.get("text","").strip(): groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
+        for group in groups.values():
+            g=[r for r in group if r.get("text","").strip()]
+            for i in range(len(g)):
+                for n in (1,2,3):
+                    selected=g[i:i+n]
+                    if len(selected)!=n: continue
+                    label=" ".join(r["text"] for r in selected).strip().lower().replace("’","'")
+                    if label not in ("don't send","do not send","decline","no, thanks","no thanks"):continue
+                    if min(float(r["conf"]) for r in selected)<45:continue
+                    a=min(int(v["left"]) for v in selected);b=max(int(v["left"])+int(v["width"]) for v in selected)
+                    c=min(int(v["top"]) for v in selected);d=max(int(v["top"])+int(v["height"]) for v in selected)
+                    x=x0+(a+b)/6;y=y0+(c+d)/6
+                    # Exact decline phrase must be a standalone button-height label,
+                    # well below the heading rather than part of a paragraph.
+                    if y<heading+100: continue
+                    if i>0 and int(selected[0]["left"])-(int(g[i-1]["left"])+int(g[i-1]["width"]))<30:continue
+                    if i+n<len(g) and int(g[i+n]["left"])-(int(selected[-1]["left"])+int(selected[-1]["width"]))<30:continue
+                    print("Exact decline label recognized:",name,psm,label)
+                    hits.append((name,x,y,label))
+clusters=[]
+for hit in hits:
+    for cluster in clusters:
+        if abs(cluster[0][1]-hit[1])<=12 and abs(cluster[0][2]-hit[2])<=8:
+            cluster.append(hit);break
+    else:clusters.append([hit])
+qualified=[c for c in clusters if len({x[0] for x in c})>=2]
+if len(qualified)==1 and len(clusters)==1:
+    c=qualified[0];x=round(sum(v[1] for v in c)/len(c));y=round(sum(v[2] for v in c)/len(c))
+    subprocess.run(["xdotool","mousemove",str(x),str(y),"click","1"],check=True)
+    print("Clicked unambiguous visible optional data-sharing decline; no usage data authorized")
+    sys.exit(0)
+print("Could not unambiguously recognize decline label; no click.")
+sys.exit(1)
+PYDECLINE
+}
+# On a safe failure, retain a separate synthetic UI diagnostic, never listing media.
+# Do not export a new legal/credential/account/permission gate image or user data.
+save_safe_diagnostic() {
+  rc=$?
+  if [ "$rc" -ne 0 ] && [ -n "${DISPLAY:-}" ]; then
+    if capture "$WORK/diagnostic-full.png"; then
+      ocr "$WORK/diagnostic-full.png" > "$WORK/diagnostic-ocr.txt" || true
+      if ! grep -Eiq 'user agreement|license agreement|terms of service|sign in|password|email|authorize access|grant permission|@|https?://' "$WORK/diagnostic-ocr.txt"; then
+        mkdir -p "$RUNNER_TEMP/keel-gui-diagnostic"
+        convert "$WORK/diagnostic-full.png" -strip "$RUNNER_TEMP/keel-gui-diagnostic/diagnostic-synthetic-ui.png"
+        echo "Saved safe synthetic UI failure diagnostic (not listing media)."
+      fi
+    fi
+  fi
+  kill "$IDE_PID" "$XVFB_PID" 2>/dev/null || true
+  exit "$rc"
+}
+trap save_safe_diagnostic EXIT
 agreement_accepted=0
 for i in {1..70}; do
   sleep 3
@@ -185,7 +277,7 @@ for i in {1..70}; do
      cat screen.txt; echo "Unexpected additional agreement, permission or sign-in gate"; exit 1
   fi
   if grep -Eiq 'Data Sharing|Help improve JetBrains' screen.txt; then
-    click_exact_line "(Don.t Send|Do not send|No, thanks|Decline)" || { cat screen.txt; exit 1; }
+    click_decline_telemetry || { cat screen.txt; exit 1; }
     continue
   fi
   if grep -Eiq 'Import Settings|Import settings' screen.txt; then

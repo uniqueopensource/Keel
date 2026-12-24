@@ -32,12 +32,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
-      - name: Store cropped controls diagnostic on recognition failure
+      - name: Store safe synthetic diagnostic on test failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: keel-agreement-controls-diagnostic-not-listing-media
-          path: ${{ runner.temp }}/keel-gui-diagnostic/diagnostic-agreement-controls.png
+          name: keel-synthetic-ui-diagnostic-not-listing-media
+          path: ${{ runner.temp }}/keel-gui-diagnostic/*.png
           if-no-files-found: ignore
           retention-days: 1
           compression-level: 0
