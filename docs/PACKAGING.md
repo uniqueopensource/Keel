@@ -41,8 +41,7 @@ dependencies are bundled; the user's Node installation is still required.
 
 The private root package.json intentionally does not assign a version. npm
 registry packages require a valid package name and semver package version;
-therefore this archive is not a fake npm package and must not be labelled as
-npm install-tested or published. No registration, release, version bump,
+therefore this archive is not a registry tarball and must not be labelled as a registry package or published. No registration, release, version bump,
 Python wheel, Homebrew listing, Docker distribution, OS installer or
 signing is included.
 
@@ -51,3 +50,15 @@ Repository-specific integration, package-manager installation, and signed
 release artifacts remain separate gates. Check the verification evidence
 rather than assuming support for every environment. The code executes only explicit local review
 operations; command plans are not automatically run.
+
+## Offline local npm folder installation
+
+A versionless private staging manifest for the compiled portable CLI was
+installed by copy into an empty local project on Linux x64 using Node
+24.24.0/npm 11.21.3 with offline mode and lifecycle scripts disabled. The
+installed command worked after removing its staging source, including help,
+init, verify, query, metadata drift, update and verify again; uninstall
+removed both command and package. `npm pack --dry-run --ignore-scripts`
+returned `Invalid package, must have name and version` for the versionless
+candidate. A proper registry package needs an approved name, version,
+packaging and separate install tests; no registry publish occurred.

@@ -41,9 +41,7 @@ fixtures, and rejection of links, invalid schemas and oversized input. Run:
 node --test tests/integrations.test.ts
 ```
 
-This cloud environment did not have the `code` or `code-insiders` executable.
-A real Extension Development Host and native Windows/macOS editor tests remain
-open. The manifest **template** deliberately omits the release version and
+[Actual Extension Development Host run](https://github.com/uniqueopensource/Keel/actions/runs/51504736068) verified extension discovery, activation, native command callback and native output channel on Windows x64/ARM64 and macOS Intel/Apple Silicon at pinned VS Code 1.151.1. The synthetic chooser is not a native picker test. Linux x64 and ARM64 stopped at stock editor sandbox preflight; no sandbox was disabled and neither host qualified. Native-picker and VSIX install tests remain open. The manifest **template** deliberately omits the release version and
 publisher identity. It is not installable or publishable as-is. Before any
 distribution, select the approved publisher and version, prepare a manifest
 with those explicit values, license and inspect the exact VSIX payload, then

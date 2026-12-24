@@ -2,8 +2,7 @@
 
 Expanded local source reference, not a production release. Source tests passed with Node 24.24.0 on six native hosts; see the run evidence below. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
 network, runtime dependencies, build process, or service is required for the
-local reference CLI. No registry publication, native third-party integration qualification, or application release
-version assignment has been made.
+local reference CLI. No registry publication or application release version assignment has been made. Native editor qualification is partial; see the evidence below.
 
 ## Requested 150 features: scope ledger
 
@@ -54,7 +53,7 @@ version assignment has been made.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
 - Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
 - 17 JSON schemas validated with an existing local standards validator (44 good/32 invalid fixtures). Restricted YAML parser and actual CLI document reads tested.
-- Read-only VS Code inspector candidate passes mock command and genuine filesystem tests; no real editor host installed. Local CI entry point verifies the updated example.
+- Read-only VS Code inspector candidate passes mock command, genuine filesystem and four native editor host tests; see below. Local CI entry point verifies the updated example.
 - Example Python CLI executed separately against synthetic data; project memory and a local checkpoint were recorded and resumed. No claim of three model sessions or context reduction.
 - Local eval records distinguish user reports from independent verification. No command execution, deployment, package install, Git hook, Git write, external networking, remote imports or agent orchestration.
 
@@ -146,3 +145,26 @@ Keel application implementation and source test files were unchanged.
 No native editor, package registry, broad agent integration, or independent
 production security certification is implied. The GitHub source is public;
 no versioned package release has been made.
+
+## Offline npm install and native editor evidence
+
+A temporary versionless private package was copied into a clean local npm
+project with offline installs and lifecycle scripts disabled. On Linux x64,
+Node 24.24.0/npm 11.21.3, the copied installed `keel` command passed help,
+init, verify, query, detected deliberate metadata drift, updated and verified,
+and uninstalled cleanly. This does not qualify a registry tarball. npm pack
+correctly rejected the versionless package; no release version was assigned.
+
+[Editor run 51504736068](https://github.com/uniqueopensource/Keel/actions/runs/51504736068)
+used the stock VS Code 1.151.1 editor at official commit
+`5333c1dd678257d8b3d71cbd683e0923ad2d3d0d` and exact per-platform archive hashes.
+Windows x64 and ARM64, macOS Intel and Apple Silicon all produced actual
+native host PASS records for extension discovery, activation, registered command,
+production callback through the native command service, and output channel.
+Linux x64/ARM64 stock portable archives failed at the editor's own sandbox
+preflight before the extension ran. No sandbox was disabled. Windows checkout
+CRLF line endings account for the observed differences from the macOS source
+file hashes; the original Git blobs and CRLF transforms both matched.
+The test chose a synthetic temporary folder instead of opening the native
+picker. No marketplace install, native picker or production certification
+is implied. Linux editor qualification remains open.
