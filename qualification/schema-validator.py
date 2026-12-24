@@ -21,7 +21,6 @@ ARCH_TAGS = {
     "x64": {"x86_64", "amd64"},
     "arm64": {"aarch64", "arm64"},
 }
-PYTHON = (3, 13, 11)
 
 
 def main():
@@ -29,13 +28,20 @@ def main():
         raise SystemExit("Expected native architecture: x64 or arm64")
     arch = sys.argv[1]
     tag = sysconfig.get_platform().lower()
+    expected_python = (3, 13, 17) if sys.platform == "win32" and arch == "arm64" else (3, 13, 11)
+    machine = platform.machine().lower()
+    bits = struct.calcsize("P") * 8
+    tag_ok = any(tag.endswith(x) for x in ARCH_TAGS[arch]) or (
+        sys.platform == "darwin" and tag.endswith("universal2")
+    )
     if (
-        sys.version_info[:3] != PYTHON
-        or platform.machine().lower() not in ARCH_TAGS[arch]
-        or not any(tag.endswith(x) for x in ARCH_TAGS[arch])
-        or struct.calcsize("P") != 8
+        sys.version_info[:3] != expected_python
+        or machine not in ARCH_TAGS[arch]
+        or not tag_ok
+        or bits != 64
     ):
-        raise SystemExit("Unexpected native Python version or architecture")
+        raise SystemExit(f"Unexpected native Python: expected {expected_python}/{arch}; "
+                         f"actual {sys.version_info[:3]}/{machine}/{tag}/{bits}-bit")
     if not os.environ.get("RUNNER_TEMP") or not os.environ.get("GITHUB_ENV"):
         raise SystemExit("Run only in the authorized hosted qualification job")
     root = Path(os.environ["RUNNER_TEMP"]).resolve() / "keel-schema-validator"

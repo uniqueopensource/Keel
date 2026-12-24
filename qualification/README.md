@@ -127,3 +127,16 @@ KEEL_SCHEMA_PYTHON path is used explicitly, and an invalid supplied path
 fails the test instead of skipping or falling back. Do not change the
 strict no-skip qualification gate. The changed hosted candidate must be
 run and its actual results reviewed before claiming all six source suites green.
+
+## Platform-specific validator setup correction
+
+The second run passed three hosts completely. Windows ARM64's runner had
+native CPython 3.13.17 in its tool cache, but setup-python's attempted
+downgrade to 3.13.11 failed. The candidate uses that exact native cached
+3.13.17 interpreter on Windows ARM64, failing if it is unavailable. The
+two macOS interpreters are still pinned to 3.13.11; their preflight accepts
+a Darwin universal2 platform tag only when the process machine matches
+the requested native architecture and the pointer size is 64-bit. All
+package versions, wheel hashes and strict no-skip gates are unchanged.
+The updated preflight emits non-sensitive actual runtime diagnostics if
+it fails. These corrections require hosted validation.
