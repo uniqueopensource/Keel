@@ -101,3 +101,29 @@ node qualification/native.mjs portable linux x64 24.24.0
 Do not label a matrix row complete until the hosted workflow's actual job
 and check records are verified. Qualification is limited to exact source,
 test cases, host versions, and artifact digests.
+
+## Independent schema validator provision (hosted source-suite remediation)
+
+The first six-host hosted run had 94/94 source checks on both Linux targets;
+Windows and macOS each had 93 pass and one skipped independent JSON Schema
+validator test. No ordinary source assertion failed, and the portable checks
+on all six targets passed under all three selected Node versions. The strict
+qualification gate correctly rejected the one skip. To complete that check,
+the candidate now provisions native CPython 3.13.11, verified present for all
+six target combinations in the official [Python Versions manifest](https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json),
+through pinned [setup-python v6.2.0](https://github.com/actions/setup-python/releases/tag/v6.2.0)
+([a309ff8b426b58ec0e2a45f0f869d46889d02405](https://github.com/actions/setup-python/commit/a309ff8b426b58ec0e2a45f0f869d46889d02405)).
+
+`schema-validator.py` creates a fresh test-only venv under RUNNER_TEMP and
+installs only the `schema-requirements.txt` package set with strict SHA-256
+hash checks, binary wheels, no dependency resolution, no package cache,
+and the official PyPI index. Five exact packages (including six native
+rpds-py wheels across the matrix) are locked to the per-release SHA-256
+metadata from the official PyPI project JSON API. Interpreter version/architecture,
+package versions, independent validator import and pip dependency integrity
+are checked. The tested Keel runtime remains dependency-free; nothing is
+added to Keel's root package manifest or portable archive. A supplied
+KEEL_SCHEMA_PYTHON path is used explicitly, and an invalid supplied path
+fails the test instead of skipping or falling back. Do not change the
+strict no-skip qualification gate. The changed hosted candidate must be
+run and its actual results reviewed before claiming all six source suites green.
