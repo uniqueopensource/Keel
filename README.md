@@ -1,5 +1,7 @@
 # Keel
 
+<img src="assets/keel-logo.svg" alt="Keel logo" width="112" height="112" />
+
 Your codebase, explained in plain files for humans, AI, and CI.
 
 Keel generates `.keel/` inside your repo — a spec of your architecture,
