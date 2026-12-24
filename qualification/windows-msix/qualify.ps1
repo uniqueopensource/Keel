@@ -117,6 +117,8 @@ try {
  $alias=$manifest.GetElementsByTagName('AppExecutionAlias','http://schemas.microsoft.com/appx/manifest/uap/windows10/5').Item(0)
  $consoleAttr=$manifest.CreateAttribute('desktop4','Subsystem',$desktop4);$consoleAttr.Value='console'
  $null=$alias.Attributes.Append($consoleAttr)
+ $multiAttr=$manifest.CreateAttribute('desktop4','SupportsMultipleInstances',$desktop4);$multiAttr.Value='true'
+ $null=$manifest.Package.Applications.Application.Attributes.Append($multiAttr)
  $manifest.Save((Join-Path $stage 'AppxManifest.xml'))
  $sdkBin=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
  $tools=$null
