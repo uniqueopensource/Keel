@@ -45,34 +45,52 @@ with tarfile.open(image_path,'r:*')as outer:
  assert c['User']=='1000:1000'and c['Entrypoint']==['/usr/local/bin/node','/opt/keel/bin/keel.mjs']and c['Cmd']==['--help']and c['WorkingDir']=='/workspace'
  assert not c.get('ExposedPorts')and not c.get('Volumes')
  assert set(c.get('Env',[]))=={'PATH=/usr/local/bin','HOME=/home/keel','LANG=C','TZ=Etc/UTC'}
- assert len(rootfs)==1 and len(row['Layers'])==1 and not set(rootfs)&set(p['baseLayerDiffIDs']),'not a single clean scratch filesystem layer'
- raw=read(row['Layers'][0],256*1024*1024)
- if raw[:2]==b'\x1f\x8b':
-  h=hashlib.sha256();total=0
-  with gzip.GzipFile(fileobj=io.BytesIO(raw))as gf:
-   for chunk in iter(lambda:gf.read(1024*1024),b''):
-    total+=len(chunk);assert total<=256*1024*1024;h.update(chunk)
-  actual_diff='sha256:'+h.hexdigest()
- else:actual_diff='sha256:'+hashlib.sha256(raw).hexdigest()
- assert actual_diff==rootfs[0],'saved image filesystem layer diffID mismatch'
- seen_files=set();seen_dirs=set()
- with tarfile.open(fileobj=io.BytesIO(raw),mode='r:*')as lt:
-  for m in lt:
-   n=m.name.removeprefix('./').rstrip('/')
-   if n in ('','.'):continue
-   assert not n.startswith('/')and '..'not in pathlib.PurePosixPath(n).parts and '.wh.'not in n,n
-   if m.isdir():
-    assert n in allowed_dirs,n;seen_dirs.add(n)
-    if n in ('workspace','home/keel'):assert m.uid==1000 and m.gid==1000 and m.mode&0o777==0o755
-    elif n=='tmp':assert m.uid==0 and m.gid==0 and m.mode&0o1777==0o1777
-    else:assert m.uid==0 and m.gid==0 and not m.mode&0o022
-    if n.startswith('opt/keel'):assert not m.mode&0o222
-   elif m.isfile():
-    assert n in expected and n not in seen_files,n
-    want=expected[n];assert m.uid==0 and m.gid==0 and m.mode&0o777==want['mode'],n
-    assert m.size==want['size']and hashlib.file_digest(lt.extractfile(m),'sha256').hexdigest()==want['sha256'],n
-    seen_files.add(n)
-   else:raise SystemExit('Unexpected link/device/etc: '+n)
+ print(json.dumps({'candidate_layer_count':len(rootfs),'saved_layer_count':len(row['Layers']),'platform':arch}),flush=True)
+ assert len(rootfs) in (1,2) and len(row['Layers'])==len(rootfs) and len(set(rootfs))==len(rootfs) and len(set(row['Layers']))==len(rootfs)
+ assert all(re.fullmatch(r'sha256:[0-9a-f]{64}',d) for d in rootfs) and not set(rootfs)&set(p['baseLayerDiffIDs']),'inherited/invalid base layer'
+ seen_files=set();seen_dirs=set();layer_evidence=[]
+ for i,path in enumerate(row['Layers']):
+  raw=read(path,256*1024*1024)
+  raw_sha=hashlib.sha256(raw).hexdigest()
+  if path.startswith('blobs/sha256/'):
+   assert path=='blobs/sha256/'+raw_sha,'saved blob raw digest mismatch'
+  if raw[:2]==b'\x1f\x8b':
+   h=hashlib.sha256();total=0
+   with gzip.GzipFile(fileobj=io.BytesIO(raw))as gf:
+    for chunk in iter(lambda:gf.read(1024*1024),b''):
+     total+=len(chunk);assert total<=256*1024*1024;h.update(chunk)
+   actual_diff='sha256:'+h.hexdigest()
+  else:actual_diff='sha256:'+raw_sha
+  assert actual_diff==rootfs[i],'saved image filesystem layer diffID mismatch'
+  print(json.dumps({'layer_index':i,'diffID':actual_diff,'rawSHA256':raw_sha,'rawBytes':len(raw)}),flush=True)
+  entries=set()
+  with tarfile.open(fileobj=io.BytesIO(raw),mode='r:*')as lt:
+   for m in lt:
+    n=m.name.removeprefix('./').rstrip('/')
+    assert not n.startswith('/') and '..' not in pathlib.PurePosixPath(n).parts and '.wh.' not in n,n
+    assert n not in entries,n;entries.add(n)
+    assert not any('xattr' in k.lower() or 'acl' in k.lower() for k in m.pax_headers),n
+    if n in ('','.'):
+     assert i==0 and m.isdir() and m.uid==m.gid==0 and m.mode&0o7777==0o755,n
+     continue
+    if i==1:
+     # The only permitted second-layer effect is re-stating the existing workspace
+     # directory with identical expected metadata. No files/deletions are permitted.
+     assert n=='workspace' and m.isdir() and n in seen_dirs and m.uid==m.gid==1000 and m.mode&0o7777==0o755,n
+     continue
+    if m.isdir():
+     assert n in allowed_dirs and n not in seen_dirs,n;seen_dirs.add(n)
+     if n in ('workspace','home/keel'):assert m.uid==1000 and m.gid==1000 and m.mode&0o7777==0o755
+     elif n=='tmp':assert m.uid==0 and m.gid==0 and m.mode&0o7777==0o1777
+     else:assert m.uid==0 and m.gid==0 and not m.mode&0o7022
+     if n.startswith('opt/keel'):assert not m.mode&0o222
+    elif m.isfile():
+     assert n in expected and n not in seen_files,n
+     want=expected[n];assert m.uid==0 and m.gid==0 and m.mode&0o7777==want['mode'],n
+     assert m.size==want['size']and hashlib.file_digest(lt.extractfile(m),'sha256').hexdigest()==want['sha256'],n
+     seen_files.add(n)
+    else:raise SystemExit('Unexpected link/device/etc: '+n)
+  layer_evidence.append({'diffID':actual_diff,'rawSHA256':raw_sha,'rawBytes':len(raw),'entryCount':len(entries),'workspaceOnly':i==1})
  assert seen_files==set(expected),sorted(set(expected)-seen_files)
  assert extra_dirs<=seen_dirs,sorted(extra_dirs-seen_dirs)
- print(json.dumps({'scratch_only_layer':rootfs[0],'files':len(seen_files),'directories':len(seen_dirs),'platform':arch,'id':expected_image_id,'inherited_base_layers':0,'forbidden_runtime_files':0}))
+ print(json.dumps({'scratch_layers':layer_evidence,'files':len(seen_files),'directories':len(seen_dirs),'platform':arch,'id':expected_image_id,'inherited_base_layers':0,'forbidden_runtime_files':0}))

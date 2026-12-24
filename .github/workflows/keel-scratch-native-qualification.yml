@@ -1,4 +1,4 @@
-# Owner-approved disposable tests only; no image or artifact publication.
+# Owner-approved bounded second qualification: verify exact workspace-only additional layer; no image or artifact publication.
 name: Keel scratch native container qualification
 on:
   push:
