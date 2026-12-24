@@ -1,0 +1,30 @@
+{
+  "name": "keel-mcp",
+  "title": "Keel MCP (local candidate)",
+  "type": "server",
+  "description": "Read-only summaries and basic shape checks for ten fixed documents in explicitly selected local Keel metadata. No raw files, command execution or network tools.",
+  "image": "keel-mcp-local:0.1.0",
+  "disableNetwork": true,
+  "user": "1000:1000",
+  "longLived": false,
+  "volumes": ["{{keel-mcp.metadata_path}}:/workspace/.keel:ro"],
+  "config": [
+    {
+      "name": "keel-mcp",
+      "description": "Select a dedicated, reviewed local metadata directory containing the .keel documents. Do not select a home, source tree, credentials, sensitive directory, or untrusted files.",
+      "type": "object",
+      "properties": {
+        "metadata_path": {
+          "type": "string",
+          "description": "Absolute path to the explicitly approved local Keel metadata directory, ideally a reviewed copy of only the ten fixed documents. No default; read-only."
+        }
+      },
+      "required": ["metadata_path"]
+    }
+  ],
+  "tools": [
+    {"name":"keel_project_summary","description":"Return recognized language/framework labels and aggregate counts, never raw paths, names or commands.","annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}},
+    {"name":"keel_check_metadata","description":"Check fixed document readability and basic shape only; not drift or security verification.","annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}
+  ],
+  "metadata":{"category":"Development","tags":["local","read-only","metadata"],"license":"Apache-2.0","owner":"UniqueOSS"}
+}

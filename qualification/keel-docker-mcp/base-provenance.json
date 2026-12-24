@@ -1,0 +1,45 @@
+{
+  "index": "sha256:720f6e54518117b83e1713427423b60c74af69578df9e18c95b69bf8b0ab8eb3",
+  "platforms": {
+    "amd64": {
+      "manifest": "sha256:311c4f8eb625269792f5aa9b04353d16d4894ebb7c8eb9d21cf64b64cc9b1957",
+      "config": "sha256:35c78468c15bc67ebf8070e20c3649521bb9dcd6b933c5df7e0e58fd7cc48107",
+      "diffIDs": [
+        "sha256:3bad51dfabea689b01aeddd90080391ed0e4542c975b0106906d9a57d3d7eafe",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "layers": [
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "size": 48941758,
+          "digest": "sha256:810d12f70b5108890aa087a4be2026abb0cee87a8c84c89a0448c9a486592dfa"
+        },
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "size": 32,
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1"
+        }
+      ]
+    },
+    "arm64": {
+      "manifest": "sha256:16ad6c3fbe3ce4b5ddd736ec147d709a1e807de5942d8834cb687b33ffe3c2e3",
+      "config": "sha256:9fd4c86a2b2764fc7c16a07a0edde8c7ae801fb4070e59e9b047ee3a14731ba8",
+      "diffIDs": [
+        "sha256:ee895c10ba52b58fd28de4733c56e1a5ac9cd3a1f2aaa62fe8ef45124f81e414",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "layers": [
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "size": 48492329,
+          "digest": "sha256:447e27e641f8935f5947e1a5c8600532c14cc1f900a52aa2a1bf4ea9f7876a40"
+        },
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "size": 32,
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1"
+        }
+      ]
+    }
+  }
+}

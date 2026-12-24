@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!.dockerignore
+!prepare-mcp-root.mjs
+!scratch-runtime-manifest.json
+!package-files.json
+!uniqueoss-keel-mcp-0.1.0.tgz

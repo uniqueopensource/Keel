@@ -1,0 +1,26 @@
+{
+  "LICENSE": {
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "size": 11358
+  },
+  "package.json": {
+    "sha256": "e3695a828151d303a0e9d61aa21437ef2d7911743760fa5f620187ea478b945f",
+    "size": 638
+  },
+  "README.md": {
+    "sha256": "cae3d7db4d200e68a6df3b38b89652d9b27672324f41d55e7772d033769371c9",
+    "size": 1397
+  },
+  "bin/mcp.mjs": {
+    "sha256": "6b5b15ff078174a7503aba6833a9b70451c28e4efb08e8247d8fb13d35bdbd79",
+    "size": 9997
+  },
+  "bin/safeio.mjs": {
+    "sha256": "5a901b57ecc4fcc73302554f9067c660904353792ad340be515550b537ad264d",
+    "size": 8997
+  },
+  "bin/yaml.mjs": {
+    "sha256": "9c5119b385cda72c00a2d384ae8696ae84a379a9fe4a8787099abe2fd209b61f",
+    "size": 14855
+  }
+}

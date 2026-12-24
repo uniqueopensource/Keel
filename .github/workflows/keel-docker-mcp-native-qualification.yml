@@ -1,0 +1,58 @@
+# Inert local candidate. Add only to the explicitly owner-approved test branch.
+name: Keel Docker MCP native qualification
+on:
+  push:
+    branches: [keel-docker-mcp-qualification]
+    paths:
+      - '.github/workflows/keel-docker-mcp-native-qualification.yml'
+      - 'qualification/keel-docker-mcp/**'
+permissions:
+  contents: read
+concurrency:
+  group: keel-docker-mcp-native-qualification
+  cancel-in-progress: false
+jobs:
+  native:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/keel-docker-mcp-qualification' && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            host_arch: x86_64
+            node_arch: x64
+          - runner: ubuntu-24.04-arm
+            host_arch: aarch64
+            node_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: '24.24.0'
+          architecture: ${{ matrix.node_arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Exact candidate and native host preflight
+        working-directory: qualification/keel-docker-mcp
+        env:
+          EXPECTED_HOST_ARCH: ${{ matrix.host_arch }}
+        run: |
+          set -eu
+          test "$(uname -m)" = "$EXPECTED_HOST_ARCH"
+          test "$(node --version)" = "v24.24.0"
+          printf '%s  %s\n' '2b0b76e9b0c4ec0f260279c3c0184481bf4384bd6099472a0bf62f1e36c8807d' QUALIFICATION-SHA256SUMS | sha256sum -c -
+          sha256sum -c QUALIFICATION-SHA256SUMS
+          docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+          python3 --version
+      - name: Synthetic native runtime, local catalog and Gateway checks
+        working-directory: qualification/keel-docker-mcp
+        run: python3 qualify-gateway.py
