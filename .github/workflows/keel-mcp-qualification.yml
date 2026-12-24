@@ -1,0 +1,56 @@
+# Local review candidate: do not add to a repository until the owner approves
+# this exact branch qualification and free public runner availability is verified.
+name: Keel MCP exact package qualification
+on:
+  push:
+    branches: [keel-mcp-qualification]
+    paths:
+      - '.github/workflows/keel-mcp-qualification.yml'
+      - 'qualification/keel-mcp/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/keel-mcp-qualification'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - runner: macos-15-intel
+            platform: darwin
+            arch: x64
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+          - runner: windows-2025
+            platform: win32
+            arch: x64
+          - runner: windows-11-arm
+            platform: win32
+            arch: arm64
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: '24.24.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Verify exact artifacts, offline package install and native stdio
+        run: node qualification/keel-mcp/qualify.mjs ${{ matrix.platform }} ${{ matrix.arch }}
