@@ -33,6 +33,7 @@ def main(source,packager,driver):
    allowed={'[Content_Types].xml','extension.vsixmanifest','extension/package.json','extension/extension.cjs','extension/inspector.cjs','extension/LICENSE.txt','extension/readme.md'}
    assert len(z.namelist())==7 and set(z.namelist())==allowed
    payload={n.removeprefix('extension/'):sha(z.read(n)) for n in z.namelist() if n.startswith('extension/')}
+   original_vsix_manifest_sha=sha(z.read('extension.vsixmanifest'))
    man=json.loads(z.read('extension/package.json'))
   assert man['publisher']=='uniqueoss' and man['name']=='keel' and man['version']=='0.1.0'
   url=f'https://vscode.download.prss.microsoft.com/dbazure/download/stable/{COMMIT}/{archive_name}'
@@ -81,8 +82,18 @@ def main(source,packager,driver):
   for name,data in docs.items():dump(fixture/name,{'schema_version':1,**data})
   (fixture/'AGENTS.md').write_text(CANARY,encoding='utf8');(fixture/'memory').mkdir();(fixture/'memory/synthetic.yaml').write_text(CANARY,encoding='utf8')
   hashes={p.relative_to(fixture).as_posix():sha(p.read_bytes()) for p in fixture.rglob('*') if p.is_file()}
-  dump(root/'stage.json',{'vsixSha':PIN,'payload':payload,'manifest':man,'fixture':hashes,'platform':sys.platform,'arch':nodearch})
-  subprocess.run([str(exe),*common,'--extensionDevelopmentPath='+str(driver_dir),'--extensionTestsPath='+str(driver_dir/'installed-host-tests.cjs'),'--skip-welcome','--skip-release-notes'],env=env,check=True,timeout=240)
+  dump(root/'stage.json',{'vsixSha':PIN,'payload':payload,'originalVSIXManifestSha':original_vsix_manifest_sha,'manifest':man,'fixture':hashes,'platform':sys.platform,'arch':nodearch})
+  launch=subprocess.run([str(exe),*common,'--extensionDevelopmentPath='+str(driver_dir),'--extensionTestsPath='+str(driver_dir/'installed-host-tests.cjs'),'--skip-welcome','--skip-release-notes'],env=env,check=False,timeout=240)
+  if launch.returncode:
+   failure=root/'host-failure.json'
+   if failure.is_file() and not failure.is_symlink() and failure.stat().st_size<=2048:
+    record=json.loads(failure.read_text(encoding='utf8'))
+    phases={'start','desktop-host','installed-extension-discovery','installed-manifest-identity','installed-file-set','stock-vsixmanifest','installed-manifest-file','installed-payload-hashes','installed-manifest-content','synthetic-fixture-hashes','real-activation','installed-callback','synthetic-output','pass-evidence'}
+    assert set(record)=={'outcome','phase','reason','detail'} and record['outcome']=='FAIL' and record['phase'] in phases and record['reason'] in {'ASSERTION_FAILED','UNEXPECTED_ERROR'}
+    detail=record['detail']
+    assert detail=={} or (record['phase']=='installed-file-set' and set(detail)=={'expectedCount','actualCount','hasStockVSIXManifest'} and type(detail['expectedCount']) is int and detail['expectedCount']==6 and type(detail['actualCount']) is int and 0<=detail['actualCount']<=10000 and type(detail['hasStockVSIXManifest']) is bool)
+    print('KEEL_INSTALLED_VSIX_FAILURE '+json.dumps(record,separators=(',',':')))
+   raise RuntimeError(f'Native Code exited with status {launch.returncode}; installed qualification incomplete')
   result=json.loads((root/'host-evidence.json').read_text(encoding='utf8'))
   assert result['outcome']=='PASS' and result['installedVSIX'] is True and result['candidateSha256']==PIN
   assert result['platform']==sys.platform and result['arch']==nodearch and result['hostVersion']=='1.151.1'
