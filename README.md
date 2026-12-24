@@ -18,7 +18,7 @@ People and tools can read its plain files. Keel verifies supported metadata agai
 ### Use it in your terminal
 
 [Download Keel 0.1.0](https://github.com/uniqueopensource/Keel/releases/tag/v0.1.0).
-The portable CLI and npm tarball are available with SHA-256 checksums and a reproducible build recipe. Use supported Node.js 22.24+ or 24.24+.
+The portable CLI and npm tarball are available with SHA-256 checksums and a reproducible build recipe. The exact release source is [archived by Software Heritage](https://archive.softwareheritage.org/browse/revision/dcd9d74767ee73f3b5e3fdfb69e0d7ebea6e16fc/). Use supported Node.js 22.24+ or 24.24+.
 
 [npm package](https://www.npmjs.com/package/@uniqueoss/keel) is public. With a supported Node.js runtime:
 
@@ -50,7 +50,7 @@ keel --help
 
 ### Editor extension
 
-[Download the tested VSIX](https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/uniqueoss.keel-0.1.0.vsix). Install it using the editor's Install from VSIX command. Native installed-extension tests passed on Windows x64 and Apple Silicon macOS. The tested 0.1.0 extension is also [public on Open VSX](https://open-vsx.org/extension/uniqueoss/keel).
+[Download the tested VSIX](https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/uniqueoss.keel-0.1.0.vsix). Install it using the editor's Install from VSIX command. Native installed-extension tests passed on Windows x64 and Apple Silicon macOS. The logo-bearing editor update 0.1.1 is [public on Open VSX](https://open-vsx.org/extension/uniqueoss/keel). It passed [Windows x64 and macOS Apple Silicon installed-extension tests](https://github.com/uniqueopensource/Keel/actions/runs/51516081986). The CLI remains 0.1.0.
 
 ### Portable installation
 
