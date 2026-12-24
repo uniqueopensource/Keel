@@ -49,7 +49,7 @@ jobs:
           set -eu
           test "$(uname -m)" = "$EXPECTED_HOST_ARCH"
           test "$(node --version)" = "v24.24.0"
-          printf '%s  %s\n' '2b0b76e9b0c4ec0f260279c3c0184481bf4384bd6099472a0bf62f1e36c8807d' QUALIFICATION-SHA256SUMS | sha256sum -c -
+          printf '%s  %s\n' '9e71cc18bc93d71fc4baabf26e94ba758d89807c124865745d102cabfafc6f9d' QUALIFICATION-SHA256SUMS | sha256sum -c -
           sha256sum -c QUALIFICATION-SHA256SUMS
           docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
           python3 --version

@@ -12,6 +12,29 @@ def h(x):return hashlib.sha256(x).hexdigest()
 def checked(args,env,timeout=90):
     r=subprocess.run(args,check=True,capture_output=True,text=True,timeout=timeout,env=env)
     return r.stdout
+EXPECTED=("keel_project_summary","keel_check_metadata")
+def resolve_tools(tools):
+    names=[x.get("name") for x in tools]
+    permitted=set(EXPECTED)|{"keel-mcp__"+x for x in EXPECTED}
+    recognized=[x for x in names if isinstance(x,str) and x in permitted]
+    print("Recognized Keel names:",sorted(recognized),"; other tool count:",len(names)-len(recognized),flush=True)
+    assert len(names)==len(recognized)==2,"Gateway expected exactly two approved tools"
+    resolved={}
+    for name in EXPECTED:
+        matches=[x for x in recognized if x in (name,"keel-mcp__"+name)]
+        assert len(matches)==1,"Keel discovery failed"
+        resolved[name]=matches[0]
+    return resolved
+def report_diagnostics(path):
+    # Output only fixed categories, never raw log content, host paths or tool responses.
+    data=path.read_bytes()[-1048576:].lower()
+    groups={"image_unavailable":(b"pull access denied",b"no such image",b"manifest unknown",b"image not found",b"failed to pull"),
+            "mount_or_config":(b"invalid mount",b"bind source path",b"volume",b"configuration",b"config not found"),
+            "server_start":(b"failed to start",b"cannot start",b"failed to create",b"exit status"),
+            "transport":(b"connection refused",b"broken pipe",b"unexpected eof",b"timeout",b"context deadline"),
+            "permission":(b"permission denied",b"unauthorized",b"forbidden"),
+            "discovery":(b"list tools",b"tools/list",b"discover")}
+    print("Gateway diagnostic categories:",[k for k,v in groups.items() if any(x in data for x in v)] or ["unclassified"],flush=True)
 def run_gateway(tmp,env,exe,md):
     cmd=[str(exe),"gateway","run","--profile","keel-review","--transport","stdio","--block-network","--static","--long-lived","--watch=false","--log-calls=false"]
     with (tmp/"gateway-diagnostics.log").open("wb") as err:
@@ -28,7 +51,7 @@ def run_gateway(tmp,env,exe,md):
                     if not line.strip():continue
                     msg=json.loads(line);assert "PRIVATE_FIXTURE_MARKER" not in line.decode()
                     if msg.get("id")==expected:
-                        assert "error" not in msg,str(msg.get("error"));return msg["result"]
+                        assert "error" not in msg,"Gateway returned an RPC error";return msg["result"]
                 if not sel.select(max(0.1,deadline-time.monotonic())):break
                 data=os.read(proc.stdout.fileno(),65536)
                 if not data:break
@@ -42,11 +65,9 @@ def run_gateway(tmp,env,exe,md):
             init=receive(1);assert isinstance(init.get("protocolVersion"),str)
             send({"jsonrpc":"2.0","method":"notifications/initialized"})
             send({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
-            tools=receive(2)["tools"]; names={x["name"] for x in tools}
-            assert {"keel_project_summary","keel_check_metadata"}<=names,"Keel discovery failed"
-            # Gateway-owned management tools, if present, are never invoked.
-            for name in ("keel_project_summary","keel_check_metadata"):
-                result=call(3 if name.endswith("summary") else 4,name)
+            resolved=resolve_tools(receive(2)["tools"])
+            for name in EXPECTED:
+                result=call(3 if name.endswith("summary") else 4,resolved[name])
                 assert not result.get("isError",False)
                 value=json.loads(result["content"][0]["text"])
                 assert (value["architecture"]["status"]=="readable" if name.endswith("summary") else value["ok"] is True)
@@ -61,6 +82,9 @@ def run_gateway(tmp,env,exe,md):
             m=c["Mounts"][0]
             assert m["Type"]=="bind" and m["Source"]==str(md) and m["Destination"]=="/workspace/.keel" and not m["RW"]
             print("Actual Gateway discovery and both MCP calls passed; exact mount read-only and network none.")
+        except Exception:
+            err.flush();report_diagnostics(tmp/"gateway-diagnostics.log")
+            raise
         finally:
             proc.stdin.close();sel.close()
             try:proc.wait(timeout=15)
@@ -102,6 +126,7 @@ def main():
             before={p.name:h(p.read_bytes()) for p in md.iterdir()}
             (catalogs/"keel-mcp.server.json").write_bytes((P/"keel-mcp.server.json").read_bytes())
             checked([str(exe),"feature","enable","profiles"],env)
+            checked([str(exe),"feature","disable","dynamic-tools"],env)
             # Local OCI catalog and profile state only; never call catalog/profile push.
             local_catalog="keel-test-catalog:0.1.0"
             checked([str(exe),"catalog","create",local_catalog,"--title","Keel synthetic qualification","--server","file://keel-mcp.server.json"],env)
