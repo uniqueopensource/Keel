@@ -2,7 +2,7 @@
 
 Expanded local source reference, not a production release. Source tests passed with Node 24.24.0 on six native hosts; see the run evidence below. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
 network, runtime dependencies, build process, or service is required for the
-local reference CLI. No registry publication or application release version assignment has been made. Six native editor host tests passed; native folder-picker and packaged marketplace installation remain unqualified.
+local reference CLI. The CLI has a public GitHub 0.1.0 pre-release; npm registry publication is pending. Six native editor host tests passed; native folder-picker and packaged marketplace installation remain unqualified.
 
 ## Requested 150 features: scope ledger
 
@@ -201,3 +201,16 @@ production callback through the native command service, and real output
 channel with a synthetic folder selection. Native folder picker, packaged
 VSIX installation, registry publication and independent production security
 review remain separate gates. No Keel version or release tag was assigned.
+
+## First public CLI release
+
+[Keel 0.1.0](https://github.com/uniqueopensource/Keel/releases/tag/v0.1.0) is
+published as a GitHub pre-release at tested source commit
+`dcd9d74767ee73f3b5e3fdfb69e0d7ebea6e16fc`.
+The exact npm tarball, portable archive, build recipe with 34 verified input
+blob hashes, and SHA256SUMS are attached. GitHub's asset SHA-256 digests match
+the local release candidates. The exact npm tarball passed clean offline
+installation, CLI smoke operations, drift detection, update and uninstall on
+Linux x64 Node 24.24.0/npm 11.21.3. Two builds were byte-identical. The npm
+registry and editor marketplaces are separate publication gates, not claimed
+live. No independent production security certification is implied.

@@ -62,3 +62,14 @@ removed both command and package. `npm pack --dry-run --ignore-scripts`
 returned `Invalid package, must have name and version` for the versionless
 candidate. A proper registry package needs an approved name, version,
 packaging and separate install tests; no registry publish occurred.
+
+## Keel 0.1.0 release assets
+
+The [first GitHub CLI release](https://github.com/uniqueopensource/Keel/releases/tag/v0.1.0)
+contains `uniqueoss-keel-0.1.0.tgz`, `Keel-portable-0.1.0.tar.gz`,
+`Keel-0.1.0-build-recipe.zip`, and `SHA256SUMS`. Unlike the previous versionless
+staging candidate, the exact tarball contains the versioned manifest
+`@uniqueoss/keel` 0.1.0, zero runtime dependencies or lifecycle scripts,
+and an explicit executable `keel` entry. The actual tarball passed offline
+install, CLI operations, drift detection, update and uninstall. It remains
+available directly from GitHub; no npm registry publication is claimed.

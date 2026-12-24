@@ -8,14 +8,24 @@ evals, workspace links, and policies.
 
 People and tools can read its plain files. Keel verifies supported metadata against the local project.
 
-> **Reference build.** Verification means specific observed file, manifest and
+> **Tested local release.** Verification means specific observed file, manifest and
 > schema checks, not a proof of all code behavior or security. Commands and
 > playbooks are plans for human review, never automatically executed. No
 > account, network, daemon, or agent integration is needed for local inspection.
 
 ### Use it in your terminal
 
-From the source directory with Node 24:
+[Download Keel 0.1.0](https://github.com/uniqueopensource/Keel/releases/tag/v0.1.0).
+The portable CLI and npm tarball are available with SHA-256 checksums and a reproducible build recipe. Use supported Node.js 22.24+ or 24.24+.
+
+In a local test directory, install the downloaded npm tarball:
+
+```bash
+npm install ./uniqueoss-keel-0.1.0.tgz --ignore-scripts
+npx --no-install keel --help
+```
+
+Or run directly from the source directory with Node 24:
 
 ```bash
 node src/cli.ts --root /path/to/project init
@@ -26,7 +36,7 @@ node src/cli.ts --root /path/to/project verify --json
 ```
 
 The `run` command shows the recorded command; it does not execute it. Inspect
-project code and permissions before running a command yourself. A registry name, production release, or automatic agent discovery is not claimed.
+project code and permissions before running a command yourself. Public GitHub CLI release is available; npm registry publication and automatic agent discovery are not claimed.
 See `docs/PACKAGING.md` for the compiled portable CLI and
 `docs/INTEGRATIONS.md` for an unpublished read-only editor candidate and CI example.
 
