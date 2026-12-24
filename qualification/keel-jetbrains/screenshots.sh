@@ -49,33 +49,68 @@ IDE_PID=$!
 trap 'kill "$IDE_PID" "$XVFB_PID" 2>/dev/null || true' EXIT
 capture() { import -window root -strip "$1"; }
 ocr() { tesseract "$1" stdout --psm 11 2>/dev/null; }
-# Only click a visibly recognized "Trust Project" button on the disposable synthetic fixture.
-# Never accept terms, privacy, login, licensing or other unexpected dialogs.
-for i in {1..60}; do
+# The owner expressly authorized the one exact JetBrains User Agreement v2.0
+# (effective April 10, 2025). Accept only the verified visible dialog.
+# All other agreements, sign-in and permission gates remain stop conditions.
+click_exact_line() {
+  local pattern="$1"
+  tesseract "$WORK/current.png" stdout --psm 11 tsv 2>/dev/null > screen.tsv
+  python3 - "$pattern" <<'PYOCR'
+import csv,re,subprocess,sys
+rows=list(csv.DictReader(open("screen.tsv"),delimiter="\t"))
+groups={}
+for r in rows:
+    if r["text"].strip():
+        groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
+for g in groups.values():
+    line=" ".join(r["text"] for r in g).strip()
+    if re.fullmatch(sys.argv[1],line,re.I):
+        x0=min(int(r["left"]) for r in g); x1=max(int(r["left"])+int(r["width"]) for r in g)
+        y0=min(int(r["top"]) for r in g); y1=max(int(r["top"])+int(r["height"]) for r in g)
+        subprocess.run(["xdotool","mousemove",str((x0+x1)//2),str((y0+y1)//2),"click","1"],check=True)
+        print("Clicked visibly recognized:",line)
+        sys.exit(0)
+sys.exit(1)
+PYOCR
+}
+agreement_accepted=0
+for i in {1..70}; do
   sleep 3
   kill -0 "$IDE_PID" 2>/dev/null || { tail -50 idea.log; exit 1; }
   capture "$WORK/current.png"
   ocr "$WORK/current.png" > screen.txt
-  if grep -Eiq 'user agreement|license agreement|terms of service|privacy policy|sign in to' screen.txt; then
-     cat screen.txt; echo "Unexpected agreement or sign-in gate"; exit 1
+  if grep -Fiq 'JETBRAINS USER AGREEMENT' screen.txt; then
+    test "$agreement_accepted" -eq 0 || { cat screen.txt; echo "Agreement did not dismiss or unexpected second gate"; exit 1; }
+    grep -Eiq 'Version 2\.0, effective as of April 10, 2025' screen.txt
+    grep -Eiq 'confirm that.*have read and accept the terms of this User Agreement' screen.txt
+    click_exact_line '.*confirm that.*have read and accept the terms of this User Agreement'
+    sleep 2
+    capture "$WORK/current.png"
+    ocr "$WORK/current.png" > accepted-screen.txt
+    grep -Fiq 'JETBRAINS USER AGREEMENT' accepted-screen.txt
+    grep -Eiq 'Version 2\.0, effective as of April 10, 2025' accepted-screen.txt
+    if ! click_exact_line '(Continue|I Agree|Accept|Agree)'; then
+       cat accepted-screen.txt; echo "Expected consent continuation button not recognized"; exit 1
+    fi
+    agreement_accepted=1
+    echo "Owner-authorized JetBrains User Agreement v2.0 accepted in visible UI"
+    sleep 4
+    continue
+  fi
+  if grep -Eiq 'user agreement|license agreement|terms of service|privacy policy|sign in to|authorize access|grant permission' screen.txt; then
+     cat screen.txt; echo "Unexpected additional agreement, permission or sign-in gate"; exit 1
+  fi
+  if grep -Eiq 'Data Sharing|Help improve JetBrains' screen.txt; then
+    click_exact_line "(Don.t Send|Do not send|No, thanks|Decline)" || { cat screen.txt; exit 1; }
+    continue
+  fi
+  if grep -Eiq 'Import Settings|Import settings' screen.txt; then
+    click_exact_line '(Do not import settings|Skip Import|Skip)' || { cat screen.txt; exit 1; }
+    continue
   fi
   if grep -Eiq 'Trust (and Open )?(the )?Project|Trust Project' screen.txt; then
-    tesseract "$WORK/current.png" stdout --psm 11 tsv 2>/dev/null > screen.tsv
-    python3 - <<'PY'
-import csv, subprocess
-rows=list(csv.DictReader(open("screen.tsv"),delimiter="\t"))
-groups={}
-for r in rows:
-    if r['text'].strip():
-        groups.setdefault((r['block_num'],r['par_num'],r['line_num']),[]).append(r)
-for g in groups.values():
-    line=" ".join(r['text'] for r in g).strip().lower()
-    if line in ("trust project", "trust and open project", "trust and open"):
-        x0=min(int(r['left']) for r in g); x1=max(int(r['left'])+int(r['width']) for r in g)
-        y0=min(int(r['top']) for r in g); y1=max(int(r['top'])+int(r['height']) for r in g)
-        subprocess.run(["xdotool","mousemove",str((x0+x1)//2),str((y0+y1)//2),"click","1"],check=True)
-        print("Clicked exact visible trust button for synthetic project only");break
-PY
+    click_exact_line '(Trust Project|Trust and Open Project|Trust and Open)' || { cat screen.txt; exit 1; }
+    echo "Trusted the synthetic demo project only"
     continue
   fi
   if grep -Eiq 'Keel.Demo' screen.txt && grep -Eiq 'Project|Search Everywhere|Navigation' screen.txt; then
