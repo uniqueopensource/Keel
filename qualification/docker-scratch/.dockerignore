@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!prepare-scratch.mjs
+!scratch-runtime-manifest.json
+!Keel-portable-0.1.0.tar.gz

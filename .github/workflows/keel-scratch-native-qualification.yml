@@ -1,0 +1,42 @@
+# Owner-approved disposable tests only; no image or artifact publication.
+name: Keel scratch native container qualification
+on:
+  push:
+    branches:
+      - keel-scratch-native-qualification
+    paths:
+      - '.github/workflows/keel-scratch-native-qualification.yml'
+permissions:
+  contents: read
+concurrency:
+  group: keel-scratch-native-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/keel-scratch-native-qualification' && github.run_attempt == 1 && github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact authorized workflow revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Verify and exercise exact scratch image on native host
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          bash qualification/docker-scratch/qualify-scratch-local-runner.sh "$TARGET_ARCH" qualification/docker-scratch
