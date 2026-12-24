@@ -1,0 +1,67 @@
+# Local candidate only. Copy after reviewed authorization and free runner allowance.
+name: Keel package manager qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  homebrew:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    name: Homebrew ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Syntax check and qualify reviewed formula
+        shell: bash
+        run: |
+          bash -n qualification/channels/hosted/brew-smoke.sh
+          bash qualification/channels/hosted/brew-smoke.sh '${{ matrix.target }}' qualification/channels/Formula/keel.rb
+  scoop:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x64
+          - runner: windows-11-arm
+            target: arm64
+    runs-on: ${{ matrix.runner }}
+    name: Scoop ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Check PowerShell syntax under existing policy
+        shell: pwsh
+        run: |
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'qualification/channels/hosted/scoop-smoke.ps1').Path,[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { $errors | Out-String | Write-Error; exit 1 }
+      - name: Qualify reviewed Scoop manifest
+        shell: pwsh
+        run: |
+          & './qualification/channels/hosted/scoop-smoke.ps1' -Expected '${{ matrix.target }}' -Manifest 'qualification/channels/bucket/keel.json'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
