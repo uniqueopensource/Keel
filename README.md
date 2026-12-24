@@ -25,6 +25,33 @@ npm install -g @uniqueoss/keel
 keel --help
 ```
 
+### Homebrew (macOS and Linux)
+
+```bash
+brew tap uniqueopensource/keel
+brew install uniqueopensource/keel/keel
+keel --help
+```
+
+[Official Homebrew tap](https://github.com/uniqueopensource/homebrew-keel). Native install, local verification and uninstall passed on Apple Silicon macOS and Linux x64/ARM64.
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add versions   # only if not already configured
+scoop bucket add keel https://github.com/uniqueopensource/scoop-keel
+scoop install keel/keel
+keel --help
+```
+
+[Official Scoop bucket](https://github.com/uniqueopensource/scoop-keel). Native install, local verification and uninstall passed on Windows x64 and ARM64. Both package-manager paths use Node.js 24.24+ within 24.x.
+
+### Editor extension
+
+[Download the tested VSIX](https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/uniqueoss.keel-0.1.0.vsix). Install it using the editor's Install from VSIX command. Native installed-extension tests passed on Windows x64 and Apple Silicon macOS; marketplace review is a separate step.
+
+### Portable installation
+
 Alternatively, in a local test directory, install the downloaded GitHub npm tarball:
 
 ```bash
@@ -43,9 +70,9 @@ node src/cli.ts --root /path/to/project verify --json
 ```
 
 The `run` command shows the recorded command; it does not execute it. Inspect
-project code and permissions before running a command yourself. Public GitHub CLI release and npm package are available; automatic agent discovery is not claimed.
+project code and permissions before running a command yourself. Public CLI packages are available; automatic agent discovery is not claimed.
 See `docs/PACKAGING.md` for the compiled portable CLI and
-`docs/INTEGRATIONS.md` for an unpublished read-only editor candidate and CI example.
+`docs/INTEGRATIONS.md` for the read-only editor integration and CI example.
 
 ### What is in `.keel/`?
 
