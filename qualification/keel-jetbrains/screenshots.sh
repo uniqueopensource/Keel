@@ -161,7 +161,7 @@ PYCONSENT
 # optional Data Sharing dialog. Never identify or click the affirmative button.
 click_decline_telemetry() {
   python3 - "$WORK/current.png" <<'PYDECLINE'
-import csv,io,re,subprocess,sys
+import csv,io,re,subprocess,sys,hashlib
 from pathlib import Path
 src=Path(sys.argv[1])
 def call(*cmd):
@@ -192,17 +192,18 @@ def field(label):
 x=field("Absolute upper-left X");y=field("Absolute upper-left Y")
 w=field("Width");h=field("Height")
 print("Fresh active window:",winname,"geometry:",x,y,w,h)
-if abs(x-420)>24 or abs(y-220)>24 or abs(w-600)>30 or abs(h-460)>30:
+if (x,y,w,h)!=(421,240,598,435) or winname != 'Data Sharing':
     raise AssertionError("Fresh dialog geometry does not match visually reviewed reference")
-dx=x-420;dy=y-220
+dx=0;dy=0 # Verified original screenshot coordinates; client offset is not applied
 def crop(name,box):
     xx,yy,ww,hh=box
     out=Path(name+".png")
     subprocess.run(["convert",str(src),"-crop",f"{ww}x{hh}+{xx+dx}+{yy+dy}","+repage",str(out)],check=True)
     return out
-left=crop("fresh-decline-button",(690,626,105,40))
-right=crop("fresh-affirmative-button",(798,626,207,40))
+left=crop("fresh-decline-button",(690,628,104,36))
+right=crop("fresh-affirmative-button",(798,628,207,36))
 transforms=[
+("original",[]),
 ("red-threshold",["-channel","R","-separate","+channel","-threshold","67%"]),
 ("gray-threshold",["-colorspace","gray","-threshold","72%"]),
 ("gray-contrast",["-colorspace","gray","-contrast-stretch","1%x1%"]),
@@ -214,7 +215,7 @@ transforms=[
 def recognize(path,wanted):
     matches=set()
     for name,args in transforms:
-        for scale in (400,600,800):
+        for scale in (600,800):
             variant=Path(f"{path.stem}-{name}-{scale}.png")
             subprocess.run(["convert",str(path),*args,"-resize",f"{scale}%","-unsharp","0x1",str(variant)],check=True)
             for psm in (7,8,13):
@@ -225,14 +226,30 @@ def recognize(path,wanted):
                     matches.add(name)
                     if len(matches)>=2: return True
     return False
-if not recognize(left,{"don't send","do not send"}):
-    raise AssertionError("Exact decline label not independently confirmed; no click")
-if not recognize(right,{"send anonymous statistics"}):
-    raise AssertionError("Adjacent affirmative label not independently confirmed; no click")
+# Compare the exact row-major 8-bit RGB pixels against hashes measured
+# from the parent's visually reviewed, hash-verified genuine diagnostic.
+def pixel_hash(box):
+    xx,yy,ww,hh=box
+    raw=subprocess.check_output(["convert",str(src),"-crop",f"{ww}x{hh}+{xx}+{yy}","+repage","-alpha","off","-colorspace","sRGB","-depth","8","rgb:-"])
+    assert len(raw)==ww*hh*3
+    return hashlib.sha256(raw).hexdigest()
+left_hash=pixel_hash((694,632,96,28))
+right_hash=pixel_hash((802,632,199,28))
+print("Fresh left RGB SHA256",left_hash)
+print("Fresh right RGB SHA256",right_hash)
+template_match=(left_hash=="7d4accbcd229e7e96a91d23763c3dc86b440196fdccf0cb1e3d95de57e016cc8"
+    and right_hash=="4b14171e536f41f975c270313ddd40466305312d5c0750bd0c74f77d8b462909")
+if template_match:
+    print("Both fresh control pixel templates exactly match reviewed reference")
+else:
+    if not recognize(left,{"don't send","do not send"}):
+        raise AssertionError("Exact decline label not independently confirmed; no click")
+    if not recognize(right,{"send anonymous statistics"}):
+        raise AssertionError("Adjacent affirmative label not independently confirmed; no click")
 # Positively matched both buttons to prior observed geometry and fresh OCR.
 # Click only the center of the identified left decline button.
 subprocess.run(["xdotool","mousemove",str(742+dx),str(646+dy),"click","1"],check=True)
-print("Verified fresh Data Sharing dialog and both exact labels; clicked ONLY Don't Send once.")
+print("Verified fresh Data Sharing dialog and both exact button templates/labels; clicked ONLY Don't Send once.")
 PYDECLINE
 }
 # On a safe failure, retain a separate synthetic UI diagnostic, never listing media.
