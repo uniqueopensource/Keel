@@ -1,0 +1,36 @@
+name: Keel Installed Extension Tests
+on:
+  push:
+    branches: [qualification-once-20261224]
+    paths: ['.github/workflows/keel-installed-vsix.yml']
+permissions:
+  contents: read
+jobs:
+  installed-vsix:
+    if: github.repository == 'uniqueopensource/Keel' && github.event_name == 'push' && github.ref == 'refs/heads/qualification-once-20261224'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        runner: [windows-2025, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out reviewed qualification scripts
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: uniqueopensource/Keel
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: harness
+      - name: Check out exact previously verified source
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: uniqueopensource/Keel
+          ref: dcd9d74767ee73f3b5e3fdfb69e0d7ebea6e16fc
+          persist-credentials: false
+          path: source
+      - name: Exact VSIX installation and native desktop test
+        shell: bash
+        run: |
+          python harness/qualification/vsix-release/qualify-installed.py source harness/qualification/vsix-release/build.py harness/qualification/vsix-release/installed-host-tests.cjs
