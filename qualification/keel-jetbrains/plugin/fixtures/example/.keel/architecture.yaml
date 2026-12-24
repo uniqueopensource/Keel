@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "project": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": []
+  },
+  "modules": [
+    {
+      "path": "src/cli.py",
+      "language": "Python",
+      "entry_point": false,
+      "generated": true
+    }
+  ],
+  "dependencies": [],
+  "observation": {
+    "fingerprint": "c18e1f932b7dbfe66cac287c8011b19b4e77154bc0a52193fbffcdd74a0637bb",
+    "manifests": [],
+    "source_count": 1,
+    "complete": true,
+    "kind": "bounded-manifest-and-path-metadata"
+  },
+  "generation": {
+    "snapshot": {
+      "project": {
+        "languages": [
+          "Python"
+        ],
+        "frameworks": []
+      },
+      "modules": [
+        {
+          "path": "src/cli.py",
+          "language": "Python",
+          "entry_point": false,
+          "generated": true
+        }
+      ],
+      "dependencies": [],
+      "relationships": [],
+      "source_coverage": {
+        "inspected": 1,
+        "skipped": 0,
+        "kind": "bounded-lexical-local-reference-v1",
+        "unknown": true
+      }
+    }
+  },
+  "relationships": [],
+  "source_coverage": {
+    "inspected": 1,
+    "skipped": 0,
+    "kind": "bounded-lexical-local-reference-v1",
+    "unknown": true
+  }
+}

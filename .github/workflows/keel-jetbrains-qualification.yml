@@ -1,0 +1,26 @@
+# Review before placing on the isolated branch. No release, write scopes or artifacts.
+name: Keel JetBrains native qualification
+on:
+  push:
+    branches: [keel-jetbrains-qualification]
+    paths:
+      - '.github/workflows/keel-jetbrains-qualification.yml'
+      - 'qualification/keel-jetbrains/**'
+permissions:
+  contents: read
+jobs:
+  native-linux-x64:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/keel-jetbrains-qualification' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Qualify exact hash-verified runtime and installed plugin
+        shell: bash
+        run: bash qualification/keel-jetbrains/qualify.sh

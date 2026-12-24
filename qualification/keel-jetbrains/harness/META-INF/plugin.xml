@@ -1,0 +1,10 @@
+<idea-plugin>
+ <id>com.uniqueoss.keel.qualification</id>
+ <name>Keel Disposable Qualification Harness</name>
+ <version>1</version>
+ <vendor>Local test only</vendor>
+ <description>Disposable synthetic project test. Never ship.</description>
+ <depends>com.intellij.modules.platform</depends>
+ <depends>com.uniqueoss.keel</depends>
+ <extensions defaultExtensionNs="com.intellij"><appStarter id="keel-test-only" implementation="com.uniqueoss.keel.qualification.ProbeStarter"/></extensions>
+</idea-plugin>

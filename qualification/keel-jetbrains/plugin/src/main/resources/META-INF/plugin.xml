@@ -1,0 +1,24 @@
+<idea-plugin>
+    <id>com.uniqueoss.keel</id>
+    <name>Keel Local Metadata</name>
+    <version>0.1.0</version>
+    <vendor url="https://uniqueoss.com/" email="contact@uniqueoss.com">UniqueOSS</vendor>
+    <description><![CDATA[
+      Review Keel project metadata in a trusted local IntelliJ IDEA project.
+      Open Tools &gt; Keel: Inspect Local Metadata to see bounded architecture, review-only command-plan, state and task counts from canonical format-1 records.
+      Does not execute commands, inspect project source, change files, contact servers or verify codebase drift/security. Linux x64 qualification target; link-count-capable local filesystem required.
+    ]]></description>
+    <change-notes>Initial read-only Keel metadata inspector. No automatic project scan or command execution.</change-notes>
+    <idea-version since-build="263.7307.200" until-build="263.*"/>
+    <depends>com.intellij.modules.platform</depends>
+    <dependencies>
+      <plugin id="com.intellij.modules.os.linux"/>
+      <plugin id="com.intellij.modules.arch.x86_64"/>
+    </dependencies>
+    <actions>
+      <action id="com.uniqueoss.keel.InspectMetadata" class="com.uniqueoss.keel.InspectAction"
+              text="Keel: Inspect Local Metadata" description="Summarize fixed local Keel format-1 records" >
+        <add-to-group group-id="ToolsMenu" anchor="last"/>
+      </action>
+    </actions>
+</idea-plugin>

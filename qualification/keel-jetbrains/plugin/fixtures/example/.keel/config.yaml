@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "format": "json-compatible-yaml",
+  "adapters": [
+    "python"
+  ]
+}

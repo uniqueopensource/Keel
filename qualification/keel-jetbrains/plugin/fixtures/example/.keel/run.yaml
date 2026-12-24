@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "generated": true,
+  "commands": {
+    "install": null,
+    "run": null,
+    "test": null,
+    "build": null,
+    "deploy": null
+  },
+  "environment": {
+    "required": [],
+    "unknown": true
+  },
+  "ports": [],
+  "services": [],
+  "generation": {
+    "snapshot": {
+      "commands": {
+        "install": null,
+        "run": null,
+        "test": null,
+        "build": null,
+        "deploy": null
+      },
+      "env_observations": []
+    }
+  },
+  "execution": "review-only",
+  "env_observations": []
+}
