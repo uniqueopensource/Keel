@@ -48,7 +48,7 @@ keel --help
 
 ### Editor extension
 
-[Download the tested VSIX](https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/uniqueoss.keel-0.1.0.vsix). Install it using the editor's Install from VSIX command. Native installed-extension tests passed on Windows x64 and Apple Silicon macOS; marketplace review is a separate step.
+[Download the tested VSIX](https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/uniqueoss.keel-0.1.0.vsix). Install it using the editor's Install from VSIX command. Native installed-extension tests passed on Windows x64 and Apple Silicon macOS. The tested 0.1.0 extension is also [public on Open VSX](https://open-vsx.org/extension/uniqueoss/keel).
 
 ### Portable installation
 
