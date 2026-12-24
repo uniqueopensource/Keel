@@ -36,13 +36,53 @@ with tarfile.open(p,'r:gz') as a:
     if roots!=expected or 'Keel/bin/keel.mjs' not in names: raise SystemExit('FAIL: unexpected portable payload')
 print('Verified exact public asset and 35 ordinary archive members.')
 PY
-# Public read-only official manifest lookup, no registry credentials.
-docker manifest inspect "$base" > "$root/base-index.json"
-python3 - "$root/base-index.json" "$arch" <<'PY'
+# Docker CLI representation is useful for diagnostics but may differ by client.
+# The raw official index fetched by its exact digest is the mandatory verification.
+if docker manifest inspect "$base" > "$root/base-index-cli.json"; then
+    python3 - "$root/base-index-cli.json" <<'PY'
 import json,pathlib,sys
-j=json.loads(pathlib.Path(sys.argv[1]).read_text()); expected={'amd64':'sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0','arm64':'sha256:d7c0d0e26a08caae4633b9be54935402065f0fa12746fbeabc4ce29a2e19c365'}[sys.argv[2]]
-found=[m.get('digest') for m in j.get('manifests',[]) if m.get('platform',{}).get('os')=='linux' and m.get('platform',{}).get('architecture')==sys.argv[2]]
-if found!=[expected]: raise SystemExit('FAIL: pinned platform descriptor mismatch')
+j=json.loads(pathlib.Path(sys.argv[1]).read_text())
+rows=[{'platform':m.get('platform',{}),'digest':m.get('digest')} for m in j.get('manifests',[]) if m.get('platform',{}).get('os')=='linux']
+print(json.dumps({'docker_cli_manifest_mediaType':j.get('mediaType'),'docker_cli_linux_descriptors':rows},sort_keys=True),flush=True)
+PY
+else
+    echo 'Docker CLI manifest representation unavailable; exact raw official registry verification remains mandatory.'
+fi
+python3 - "$arch" <<'PY'
+import hashlib,json,sys,urllib.error,urllib.parse,urllib.request
+index='sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202'
+targets={'amd64':('sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0',None),'arm64':('sha256:d7c0d0e26a08caae4633b9be54935402065f0fa12746fbeabc4ce59a2e19c365','v8')}
+arch=sys.argv[1]; expected,variant=targets[arch]
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+opener=urllib.request.build_opener(NoRedirect())
+def bounded(response,limit):
+    body=response.read(limit+1)
+    if len(body)>limit: raise SystemExit('FAIL: official registry response exceeds bound')
+    return body
+# Public anonymous pull token, kept only in process memory. Never print, save or use any user credential.
+query=urllib.parse.urlencode({'service':'registry.docker.io','scope':'repository:library/node:pull'})
+try:
+    with opener.open('https://auth.docker.io/token?'+query,timeout=30) as r:
+        token=json.loads(bounded(r,65536))['token']
+    if not isinstance(token,str) or not token or len(token)>32768: raise SystemExit('FAIL: invalid anonymous token response')
+    request=urllib.request.Request('https://registry-1.docker.io/v2/library/node/manifests/'+index,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'})
+    with opener.open(request,timeout=30) as r:
+        raw=bounded(r,2097152)
+        header=r.headers.get('Docker-Content-Digest')
+except urllib.error.HTTPError as exc:
+    raise SystemExit('INCOMPLETE: official public registry read HTTP '+str(exc.code))
+except urllib.error.URLError:
+    raise SystemExit('INCOMPLETE: official public registry read unavailable')
+actual='sha256:'+hashlib.sha256(raw).hexdigest()
+if actual!=index or header!=index: raise SystemExit('FAIL: official raw index digest does not equal immutable pin')
+j=json.loads(raw)
+if j.get('mediaType')!='application/vnd.oci.image.index.v1+json': raise SystemExit('FAIL: official pinned index media type mismatch')
+rows=[{'platform':m.get('platform',{}),'digest':m.get('digest')} for m in j.get('manifests',[]) if m.get('platform',{}).get('os')=='linux']
+print(json.dumps({'verified_official_raw_index':actual,'official_linux_descriptors':rows,'target':arch,'expected_descriptor':expected},sort_keys=True),flush=True)
+selected=[m for m in rows if m['platform'].get('architecture')==arch]
+if len(selected)!=1 or selected[0].get('digest')!=expected or selected[0]['platform'].get('variant')!=variant: raise SystemExit('FAIL: pinned official platform descriptor mismatch')
 print('Verified official base platform descriptor: '+expected)
 PY
 docker pull --platform "linux/$arch" "$base"

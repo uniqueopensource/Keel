@@ -4,7 +4,7 @@ The build pins Docker Official Node 24.24.0 Debian Bookworm slim multi-platform
 index `sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202`.
 The independently queried registry's Linux descriptors are:
 - amd64: `sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0`;
-- arm64/v8: `sha256:d7c0d0e26a08caae4633b9be54935402065f0fa12746fbeabc4ce29a2e19c365`.
+- arm64/v8: `sha256:d7c0d0e26a08caae4633b9be54935402065f0fa12746fbeabc4ce59a2e19c365`.
 
 Only the first-party public Keel 0.1.0 portable asset is used:
 https://github.com/uniqueopensource/Keel/releases/download/v0.1.0/Keel-portable-0.1.0.tar.gz
@@ -41,7 +41,9 @@ is unavailable or not a native local Unix daemon; no privileged bootstrap.
 
 The test checks candidate files, fetches exact first-party asset and compares
 release SHA/byte count and archive members, verifies the pinned official base's
-native descriptor, pulls only that base digest, creates a narrow build context
+native descriptor from the exact immutable official raw OCI index (its raw SHA-256
+and registry digest header must both match; the CLI manifest is diagnostic),
+pulls only that base digest, creates a narrow build context
 and builds with network-disabled RUN steps. It inspects image user/entrypoint/
 labels and actual container security settings (network none, read-only rootfs,
 capability drop, no-new-privileges, no host devices or bind mounts for the
