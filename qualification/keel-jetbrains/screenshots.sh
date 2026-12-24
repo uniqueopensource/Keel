@@ -164,71 +164,75 @@ click_decline_telemetry() {
 import csv,io,re,subprocess,sys
 from pathlib import Path
 src=Path(sys.argv[1])
+def call(*cmd):
+    return subprocess.check_output(cmd,text=True)
 def ocr(path,psm):
-    r=subprocess.run(["tesseract",str(path),"stdout","--psm",str(psm),"tsv"],capture_output=True,text=True,check=True)
-    return list(csv.DictReader(io.StringIO(r.stdout),delimiter="\t"))
+    return list(csv.DictReader(io.StringIO(subprocess.run(["tesseract",str(path),"stdout","--psm",str(psm),"tsv"],capture_output=True,text=True,check=True).stdout),delimiter="\t"))
+assert call("identify","-format","%wx%h",str(src)).strip()=="1440x900"
 rows=ocr(src,11)
-heading=None
 groups={}
 for r in rows:
     if r.get("text","").strip(): groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
+heading=[]
 for g in groups.values():
     if " ".join(r["text"] for r in g).strip().lower()=="data sharing":
-        heading=max(int(r["top"])+int(r["height"]) for r in g);break
-if heading is None:
-    print("No uniquely recognized DATA SHARING heading");sys.exit(1)
-x0=0;y0=heading+25
-crop=Path("telemetry-below-heading.png")
-subprocess.run(["convert",str(src),"-crop",f"1440x{900-y0}+0+{y0}","+repage",str(crop)],check=True)
+        heading.append(g)
+assert len(heading)==1,"No uniquely recognized fresh DATA SHARING heading"
+# Parent visually reviewed genuine prior CI diagnostic at identical resolution:
+# dialog x420..1020/y220..680, decline x694..790/y632..660,
+# adjacent affirmative x802..1001/y632..660. Verify current active dialog
+# geometry first; derive image offsets ONLY if real window matches.
+wid=call("xdotool","getactivewindow").strip()
+winname=call("xdotool","getwindowname",wid).strip()
+info=call("xwininfo","-id",wid)
+def field(label):
+    m=re.search(re.escape(label)+r":\s*(-?\d+)",info)
+    if not m: raise AssertionError("Missing X11 geometry "+label)
+    return int(m.group(1))
+x=field("Absolute upper-left X");y=field("Absolute upper-left Y")
+w=field("Width");h=field("Height")
+print("Fresh active window:",winname,"geometry:",x,y,w,h)
+if abs(x-420)>24 or abs(y-220)>24 or abs(w-600)>30 or abs(h-460)>30:
+    raise AssertionError("Fresh dialog geometry does not match visually reviewed reference")
+dx=x-420;dy=y-220
+def crop(name,box):
+    xx,yy,ww,hh=box
+    out=Path(name+".png")
+    subprocess.run(["convert",str(src),"-crop",f"{ww}x{hh}+{xx+dx}+{yy+dy}","+repage",str(out)],check=True)
+    return out
+left=crop("fresh-decline-button",(690,626,105,40))
+right=crop("fresh-affirmative-button",(798,626,207,40))
 transforms=[
- ("sharp",["-resize","300%","-unsharp","0x1"]),
- ("gray",["-colorspace","gray","-contrast-stretch","1%x1%","-resize","300%","-unsharp","0x1"]),
- ("red-threshold",["-channel","R","-separate","+channel","-threshold","67%","-resize","300%"]),
- ("gray-threshold",["-colorspace","gray","-threshold","72%","-resize","300%"]),
- ("red",["-channel","R","-separate","+channel","-contrast-stretch","1%x1%","-resize","300%"]),
- ("inverse",["-colorspace","gray","-negate","-contrast-stretch","1%x1%","-resize","300%"])
+("red-threshold",["-channel","R","-separate","+channel","-threshold","67%"]),
+("gray-threshold",["-colorspace","gray","-threshold","72%"]),
+("gray-contrast",["-colorspace","gray","-contrast-stretch","1%x1%"]),
+("gray-inverse",["-colorspace","gray","-negate","-contrast-stretch","1%x1%"]),
+("gray-threshold-50",["-colorspace","gray","-threshold","50%"]),
+("gray-threshold-85",["-colorspace","gray","-threshold","85%"]),
+("red-inverse",["-channel","R","-separate","+channel","-negate","-contrast-stretch","1%x1%"])
 ]
-hits=[]
-for name,args in transforms:
-    variant=Path("telemetry-"+name+".png")
-    subprocess.run(["convert",str(crop),*args,str(variant)],check=True)
-    for psm in (6,11,12):
-        rr=ocr(variant,psm); groups={}
-        for r in rr:
-            if r.get("text","").strip(): groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
-        for group in groups.values():
-            g=[r for r in group if r.get("text","").strip()]
-            for i in range(len(g)):
-                for n in (1,2,3):
-                    selected=g[i:i+n]
-                    if len(selected)!=n: continue
-                    label=" ".join(r["text"] for r in selected).strip().lower().replace("’","'")
-                    if label not in ("don't send","do not send","decline","no, thanks","no thanks"):continue
-                    if min(float(r["conf"]) for r in selected)<45:continue
-                    a=min(int(v["left"]) for v in selected);b=max(int(v["left"])+int(v["width"]) for v in selected)
-                    c=min(int(v["top"]) for v in selected);d=max(int(v["top"])+int(v["height"]) for v in selected)
-                    x=x0+(a+b)/6;y=y0+(c+d)/6
-                    # Exact decline phrase must be a standalone button-height label,
-                    # well below the heading rather than part of a paragraph.
-                    if y<heading+100: continue
-                    if i>0 and int(selected[0]["left"])-(int(g[i-1]["left"])+int(g[i-1]["width"]))<30:continue
-                    if i+n<len(g) and int(g[i+n]["left"])-(int(selected[-1]["left"])+int(selected[-1]["width"]))<30:continue
-                    print("Exact decline label recognized:",name,psm,label)
-                    hits.append((name,x,y,label))
-clusters=[]
-for hit in hits:
-    for cluster in clusters:
-        if abs(cluster[0][1]-hit[1])<=12 and abs(cluster[0][2]-hit[2])<=8:
-            cluster.append(hit);break
-    else:clusters.append([hit])
-qualified=[c for c in clusters if len({x[0] for x in c})>=2]
-if len(qualified)==1 and len(clusters)==1:
-    c=qualified[0];x=round(sum(v[1] for v in c)/len(c));y=round(sum(v[2] for v in c)/len(c))
-    subprocess.run(["xdotool","mousemove",str(x),str(y),"click","1"],check=True)
-    print("Clicked unambiguous visible optional data-sharing decline; no usage data authorized")
-    sys.exit(0)
-print("Could not unambiguously recognize decline label; no click.")
-sys.exit(1)
+def recognize(path,wanted):
+    matches=set()
+    for name,args in transforms:
+        for scale in (400,600,800):
+            variant=Path(f"{path.stem}-{name}-{scale}.png")
+            subprocess.run(["convert",str(path),*args,"-resize",f"{scale}%","-unsharp","0x1",str(variant)],check=True)
+            for psm in (7,8,13):
+                rr=ocr(variant,psm);words=[r for r in rr if r.get("text","").strip()]
+                line=" ".join(r["text"] for r in words).strip().lower().replace("’","'")
+                print("Crop OCR",path.stem,name,scale,psm,repr(line))
+                if line in wanted and words and min(float(r["conf"]) for r in words)>=35:
+                    matches.add(name)
+                    if len(matches)>=2: return True
+    return False
+if not recognize(left,{"don't send","do not send"}):
+    raise AssertionError("Exact decline label not independently confirmed; no click")
+if not recognize(right,{"send anonymous statistics"}):
+    raise AssertionError("Adjacent affirmative label not independently confirmed; no click")
+# Positively matched both buttons to prior observed geometry and fresh OCR.
+# Click only the center of the identified left decline button.
+subprocess.run(["xdotool","mousemove",str(742+dx),str(646+dy),"click","1"],check=True)
+print("Verified fresh Data Sharing dialog and both exact labels; clicked ONLY Don't Send once.")
 PYDECLINE
 }
 # On a safe failure, retain a separate synthetic UI diagnostic, never listing media.
@@ -250,6 +254,7 @@ save_safe_diagnostic() {
 }
 trap save_safe_diagnostic EXIT
 agreement_accepted=0
+telemetry_declined=0
 for i in {1..70}; do
   sleep 3
   kill -0 "$IDE_PID" 2>/dev/null || { tail -50 idea.log; exit 1; }
@@ -277,7 +282,10 @@ for i in {1..70}; do
      cat screen.txt; echo "Unexpected additional agreement, permission or sign-in gate"; exit 1
   fi
   if grep -Eiq 'Data Sharing|Help improve JetBrains' screen.txt; then
+    test "$telemetry_declined" -eq 0 || { cat screen.txt; echo "Data Sharing prompt did not dismiss after one verified decline"; exit 1; }
     click_decline_telemetry || { cat screen.txt; exit 1; }
+    telemetry_declined=1
+    sleep 5
     continue
   fi
   if grep -Eiq 'Import Settings|Import settings' screen.txt; then
