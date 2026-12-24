@@ -15,12 +15,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - {runner: ubuntu-24.04, target: linux-x64, platform: linux, arch: x64, file: code-stable-x64-1797643138.tar.gz, sha256: 'c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255'}
-          - {runner: ubuntu-24.04-arm, target: linux-arm64, platform: linux, arch: arm64, file: code-stable-arm64-1797642897.tar.gz, sha256: '29b3a13fb1e730602330c96406a97a3afb57f95c9ec5d20e9fb59acd4b639404'}
-          - {runner: macos-15-intel, target: darwin, platform: darwin, arch: x64, file: VSCode-darwin.zip, sha256: 'fefeda8bc56185c816290a444ec71713c9e3f4d1c32c609ba05a5dd73f57d1af'}
-          - {runner: macos-15, target: darwin-arm64, platform: darwin, arch: arm64, file: VSCode-darwin-arm64.zip, sha256: 'c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643'}
-          - {runner: windows-2025, target: win32-x64-archive, platform: win32, arch: x64, file: VSCode-win32-x64-1.151.1.zip, sha256: '4e6ab3d7468ea9c0aeb743c81a38af44031605be9e410f62d6f830ed5e46d75a'}
-          - {runner: windows-11-arm, target: win32-arm64-archive, platform: win32, arch: arm64, file: VSCode-win32-arm64-1.151.1.zip, sha256: '3d0c9c0e7bb9237b3191549409fc3067889ecebc2ba0edea560c4d85265b9147'}
+          - {runner: ubuntu-24.04, target: linux-deb-x64, platform: linux, arch: x64, file: code_1.151.1-1797643246_amd64.deb, sha256: 'a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93'}
+          - {runner: ubuntu-24.04-arm, target: linux-deb-arm64, platform: linux, arch: arm64, file: code_1.151.1-1797642995_arm64.deb, sha256: '16d0eb1e2c41cb04c049dfb140017bc4123321b2408388ef57f3ef1f384945ee'}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -35,6 +31,78 @@ jobs:
           architecture: ${{ matrix.arch }}
           package-manager-cache: false
           check-latest: false
+      # Official signed Release independently verified on 2026-12-24:
+      # signer BC528686B50D79E339D3721CEB3E94ADBE1229CF, signed 2026-12-21.
+      # Revalidate fresh signed index and exact package before approved stock install.
+      - name: Verify Microsoft signed package and install only Code on disposable Linux runner
+        if: ${{ matrix.platform == 'linux' }}
+        shell: python
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE_FILE: ${{ matrix.file }}
+          ARCHIVE_SHA256: ${{ matrix.sha256 }}
+        run: |
+          import os,pathlib,subprocess,urllib.request,hashlib,gzip,re,tempfile,json,platform,stat
+          if not __debug__: raise RuntimeError('Integrity asserts require normal Python mode')
+          assert os.getuid()!=0 and os.getenv('RUNNER_OS')=='Linux'
+          arch=subprocess.check_output(['dpkg','--print-architecture'],text=True).strip()
+          rows={'amd64':('X64','1.151.1-1797643246','a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93',263101974,'linux-deb-x64'),'arm64':('ARM64','1.151.1-1797642995','16d0eb1e2c41cb04c049dfb140017bc4123321b2408388ef57f3ef1f384945ee',236808750,'linux-deb-arm64')}
+          runner,version,sha,size,target=rows[arch]; assert os.environ['RUNNER_ARCH']==runner
+          assert platform.machine()==('x86_64' if arch=='amd64' else 'aarch64')
+          commit='5333c1dd678257d8b3d71cbd683e0923ad2d3d0d'
+          fp='BC528686B50D79E339D3721CEB3E94ADBE1229CF'
+          base='https://packages.microsoft.com/repos/code/'
+          name=f'code_{version}_{arch}.deb'; pkgpath=f'pool/main/c/code/{name}'
+          assert os.environ['TARGET']==target and os.environ['ARCHIVE_SHA256']==sha and os.environ['ARCHIVE_FILE']==name
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  raise RuntimeError('Unexpected redirect from official fixed URL')
+          opener=urllib.request.build_opener(NoRedirect())
+          def get(url,maxlen):
+              with opener.open(url,timeout=60) as r:
+                  assert r.url==url
+                  b=r.read(maxlen+1); assert len(b)<=maxlen
+                  return b
+          with tempfile.TemporaryDirectory(prefix='keel-ms-verified-',dir=os.environ['RUNNER_TEMP']) as tmp:
+              home=pathlib.Path(tmp); key=home/'microsoft.asc'; key.write_bytes(get('https://packages.microsoft.com/keys/microsoft.asc',16384)); kr=home/'keyring.gpg'
+              args=['gpg','--no-options','--batch','--homedir',str(home),'--no-autostart']
+              fields=subprocess.check_output(args+['--with-colons','--show-keys',str(key)],text=True)
+              assert [l.split(':')[9] for l in fields.splitlines() if l.startswith('fpr:')]==[fp], 'Unexpected official signing key fingerprint'
+              subprocess.run(args+['--output',str(kr),'--dearmor',str(key)],check=True,timeout=30)
+              signed=home/'InRelease'; signed.write_bytes(get(base+'dists/stable/InRelease',65536)); rel=home/'Release'
+              p=subprocess.run(args+['--no-default-keyring','--keyring',str(kr),'--status-fd','1','--output',str(rel),'--decrypt',str(signed)],capture_output=True,text=True,check=True,timeout=30)
+              assert re.search(r'^\[GNUPG:\] VALIDSIG '+fp+r' ',p.stdout,re.M), 'Signed Release verification failed'
+              release=rel.read_text(); assert 'Origin: code stable\n' in release and 'Suite: stable\n' in release
+              indexpath=f'main/binary-{arch}/Packages.gz'; index=get(base+'dists/stable/'+indexpath,2*1024*1024)
+              sha_section=release.split('\nSHA256:\n',1)[1].split('\nSHA512:',1)[0]
+              assert re.search(r'^\s*'+hashlib.sha256(index).hexdigest()+r'\s+'+str(len(index))+r'\s+'+re.escape(indexpath)+r'\s*$',sha_section,re.M),'Signed index digest mismatch'
+              raw=gzip.decompress(index); assert len(raw)<=16*1024*1024
+              rows2=[dict(l.split(': ',1) for l in stanza.splitlines() if ': ' in l) for stanza in raw.decode().split('\n\n')]
+              found=[r for r in rows2 if r.get('Package')=='code' and r.get('Version')==version and r.get('Architecture')==arch]
+              assert len(found)==1 and found[0]['Filename']==pkgpath and found[0]['SHA256']==sha and int(found[0]['Size'])==size,'Signed package metadata does not match exact pin'
+              update=json.loads(get(f'https://update.code.visualstudio.com/api/versions/1.151.1/{target}/stable?released=true',65536))
+              assert update['version']==commit and update['productVersion']=='1.151.1' and update['sha256hash']==sha and update['url']==f'https://vscode.download.prss.microsoft.com/dbazure/download/stable/{commit}/{name}','Independent Microsoft update metadata mismatch'
+              pkg=home/name
+              with opener.open(update['url'],timeout=120) as r, pkg.open('xb') as out:
+                  assert r.url==update['url']; h=hashlib.sha256(); total=0
+                  while b:=r.read(1024*1024):
+                      total+=len(b); assert total<=size; h.update(b); out.write(b)
+              assert total==size and h.hexdigest()==sha,'Exact package hash or size mismatch'
+              for field,want in [('Package','code'),('Version',version),('Architecture',arch)]:
+                  assert subprocess.check_output(['dpkg-deb','--field',str(pkg),field],text=True,timeout=15).strip()==want
+              existing=subprocess.run(['dpkg-query','-W','-f=${db:Status-Abbrev} ${Version}','code'],capture_output=True,text=True,timeout=15)
+              assert existing.returncode==1, 'Expected clean runner; existing Code not changed: '+existing.stdout.strip()
+              sim=subprocess.check_output(['apt-get','-s','--no-install-recommends','--no-upgrade','--no-remove','install',str(pkg)],text=True,timeout=60)
+              assert not re.search(r'^Remv ',sim,re.M) and re.findall(r'^Inst (\S+)',sim,re.M)==['code'], 'Refusing non-Code package changes'
+              subprocess.run(['sudo','-n','debconf-set-selections'],input='code code/add-microsoft-repo boolean false\n',text=True,check=True,timeout=15)
+              subprocess.run(['sudo','-n','env','DEBIAN_FRONTEND=noninteractive','dpkg','--install',str(pkg)],check=True,timeout=180)
+              assert subprocess.check_output(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','code'],text=True,timeout=15)==version+'|installed'
+              exe=pathlib.Path('/usr/share/code/code'); assert exe.is_file()
+              product=json.loads((exe.parent/'resources/app/product.json').read_text()); manifest=json.loads((exe.parent/'resources/app/package.json').read_text())
+              assert product['commit']==commit and manifest['version']=='1.151.1'
+              sandbox=(exe.parent/'chrome-sandbox').lstat()
+              assert stat.S_ISREG(sandbox.st_mode) and sandbox.st_uid==0 and stat.S_IMODE(sandbox.st_mode)==0o4755,'Stock installer did not supply expected sandbox; no modification attempted'
+              print('KEEL_EDITOR_PROVISIONED '+json.dumps({'arch':arch,'package':version,'sha256':sha,'signatureFingerprint':fp,'commit':commit}))
       - name: Exact stock editor and synthetic development-host test
         shell: python
         env:
@@ -70,21 +138,22 @@ jobs:
                   u=urllib.parse.urlsplit(newurl)
                   require(u.scheme=='https' and u.hostname==host and not u.username and not u.password and u.port in (None,443),'Unexpected download redirect')
                   return super().redirect_request(req,fp,code,msg,headers,newurl)
-          h,size=hashlib.sha256(),0
-          with urllib.request.build_opener(SameOfficialHost()).open(url,timeout=30) as response,archive.open('xb') as out:
-              while True:
-                  block=response.read(1024*1024)
-                  if not block: break
-                  size+=len(block)
-                  require(size<=1024*1024*1024,'Archive exceeds 1 GiB')
-                  h.update(block);out.write(block)
-          require(size>0 and h.hexdigest()==expected,'Official archive SHA256 mismatch')
+          if platform!='linux':
+              h,size=hashlib.sha256(),0
+              with urllib.request.build_opener(SameOfficialHost()).open(url,timeout=30) as response,archive.open('xb') as out:
+                  while True:
+                      block=response.read(1024*1024)
+                      if not block: break
+                      size+=len(block)
+                      require(size<=1024*1024*1024,'Archive exceeds 1 GiB')
+                      h.update(block);out.write(block)
+              require(size>0 and h.hexdigest()==expected,'Official archive SHA256 mismatch')
           if platform=='linux':
-              with tarfile.open(archive,'r:gz') as z:
-                  require(hasattr(tarfile,'data_filter'),'Safe tar extraction unavailable')
-                  z.extractall(unpacked,filter='data')
-              app=unpacked/f'VSCode-linux-{arch}'
-              exe,metadata=app/'code',app/'resources'/'app'
+              require(os.getuid()!=0,'Do not launch editor as root')
+              exe=Path('/usr/share/code/code')
+              metadata=exe.parent/'resources'/'app'
+              expected_version='1.151.1-1797643246' if arch=='x64' else '1.151.1-1797642995'
+              require(subprocess.check_output(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','code'],text=True,timeout=15)==expected_version+'|installed','Exact signed Code package not installed')
           elif platform=='darwin':
               subprocess.run(['/usr/bin/ditto','-x','-k',str(archive),str(unpacked)],check=True,timeout=180)
               app=unpacked/'Visual Studio Code.app'
