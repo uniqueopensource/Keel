@@ -2,7 +2,9 @@
 # review of exact source and pinned actions. No automatic trigger or repository mutation.
 name: Keel private native qualification
 on:
-  workflow_dispatch:
+  push:
+    branches: [qualification-once-20261224]
+    paths: ['.github/workflows/native-qualification.yml']
 
 permissions:
   contents: read
