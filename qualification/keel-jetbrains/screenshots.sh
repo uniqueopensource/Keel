@@ -73,6 +73,90 @@ for g in groups.values():
 sys.exit(1)
 PYOCR
 }
+# Recognition is constrained to the visually identified Exit control's same row.
+# No guessed click coordinate: require two independently preprocessed exact OCR
+# readings of Continue / I Agree at a consistent coordinate to its right.
+click_verified_continue() {
+  python3 - "$WORK/current.png" "$RUNNER_TEMP/keel-gui-diagnostic" <<'PYCONSENT'
+import csv,io,os,re,subprocess,sys
+from pathlib import Path
+src=Path(sys.argv[1])
+def ocr(path,psm=11):
+    result=subprocess.run(["tesseract",str(path),"stdout","--psm",str(psm),"tsv"],capture_output=True,text=True,check=True)
+    return list(csv.DictReader(io.StringIO(result.stdout),delimiter="\t"))
+rows=ocr(src)
+exits=[r for r in rows if r.get("text","").strip().lower()=="exit" and float(r["conf"])>=25]
+if len(exits)!=1:
+    print("Cannot identify unique visible Exit control; no click and no diagnostic.");sys.exit(1)
+e=exits[0]
+x0=max(0,int(e["left"])-12); y0=max(0,int(e["top"])-22)
+w=1440-x0; h=min(900-y0,int(e["height"])+44)
+geometry=f"{w}x{h}+{x0}+{y0}"
+crop=Path("agreement-controls.png")
+subprocess.run(["convert",str(src),"-crop",geometry,"+repage",str(crop)],check=True)
+# Font-rendering variants for small white button text on a blue background.
+transforms=[
+ ("scale-sharp",["-resize","300%","-unsharp","0x1"]),
+ ("gray",["-colorspace","gray","-contrast-stretch","1%x1%","-resize","300%","-unsharp","0x1"]),
+ ("gray-invert",["-colorspace","gray","-negate","-contrast-stretch","1%x1%","-resize","300%"]),
+ ("red",["-channel","R","-separate","+channel","-contrast-stretch","1%x1%","-resize","300%"]),
+ ("red-threshold",["-channel","R","-separate","+channel","-threshold","67%","-resize","300%"]),
+ ("blue-threshold",["-channel","B","-separate","+channel","-threshold","87%","-resize","300%"]),
+ ("gray-threshold",["-colorspace","gray","-threshold","72%","-resize","300%"]),
+]
+hits=[]
+for name,args in transforms:
+    variant=Path(f"ocr-{name}.png")
+    subprocess.run(["convert",str(crop),*args,str(variant)],check=True)
+    for psm in (6,7,11):
+        rr=ocr(variant,psm)
+        words=[r for r in rr if r.get("text","").strip()]
+        groups={}
+        for r in words:
+            groups.setdefault((r["block_num"],r["par_num"],r["line_num"]),[]).append(r)
+        for g in groups.values():
+            for i,r in enumerate(g):
+                label=r["text"].strip().lower()
+                selected=None
+                if label=="continue":
+                    selected=[r]
+                elif label=="i" and i+1<len(g) and g[i+1]["text"].strip().lower()=="agree":
+                    selected=[r,g[i+1]]
+                if selected is None: continue
+                a=min(int(v["left"]) for v in selected); b=max(int(v["left"])+int(v["width"]) for v in selected)
+                c=min(int(v["top"]) for v in selected); d=max(int(v["top"])+int(v["height"]) for v in selected)
+                x=x0+(a+b)/6; y=y0+(c+d)/6
+                if x<=int(e["left"])+int(e["width"])+12: continue
+                if abs(y-(int(e["top"])+int(e["height"])/2))>18: continue
+                if min(float(v["conf"]) for v in selected)<45: continue
+                hits.append((name,x,y,label))
+                print("Exact continuation label recognized:", name, psm, label)
+clusters=[]
+for hit in hits:
+    for cluster in clusters:
+        if abs(cluster[0][1]-hit[1])<=10 and abs(cluster[0][2]-hit[2])<=8:
+            cluster.append(hit);break
+    else: clusters.append([hit])
+qualified=[c for c in clusters if len({x[0] for x in c})>=2]
+if len(qualified)==1 and len(clusters)==1:
+    c=qualified[0]
+    x=round(sum(v[1] for v in c)/len(c)); y=round(sum(v[2] for v in c)/len(c))
+    subprocess.run(["xdotool","mousemove",str(x),str(y),"click","1"],check=True)
+    print("Clicked unambiguous visible owner-authorized continuation; did not click Exit")
+    sys.exit(0)
+# Diagnostic only: the exact control strip, cropped from below the agreement body.
+# The synthetic isolated first-run screen contains no user credentials/files.
+# Store only when OCR of the strip shows Exit (and contains no personal/account text).
+control_rows=ocr(crop)
+control_text=" ".join(r.get("text","") for r in control_rows)
+if re.search(r"\bExit\b",control_text,re.I) and not re.search(r"@|account|email|password|sign in|https?://",control_text,re.I):
+    out=Path(sys.argv[2]);out.mkdir(exist_ok=True)
+    subprocess.run(["convert",str(crop),"-strip",str(out/"diagnostic-agreement-controls.png")],check=True)
+    print("Saved safe agreement-controls diagnostic only (not a listing screenshot)")
+print("Continuation was not unambiguously recognized; no click.")
+sys.exit(1)
+PYCONSENT
+}
 agreement_accepted=0
 for i in {1..70}; do
   sleep 3
@@ -89,7 +173,7 @@ for i in {1..70}; do
     ocr "$WORK/current.png" > accepted-screen.txt
     grep -Fiq 'JETBRAINS USER AGREEMENT' accepted-screen.txt
     grep -Eiq 'Version 2\.0, effective as of April 10, 2025' accepted-screen.txt
-    if ! click_exact_line '(Continue|I Agree|Accept|Agree)'; then
+    if ! click_verified_continue; then
        cat accepted-screen.txt; echo "Expected consent continuation button not recognized"; exit 1
     fi
     agreement_accepted=1
