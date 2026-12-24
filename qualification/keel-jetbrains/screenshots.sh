@@ -270,8 +270,56 @@ save_safe_diagnostic() {
   exit "$rc"
 }
 trap save_safe_diagnostic EXIT
+# Authorised only for this exact controlled synthetic Keel-Demo fixture.
+click_trust_demo() {
+  sha256sum -c before.sha256
+  python3 - "$WORK/current.png" "$WORK/Keel-Demo" <<'PYTRUST'
+import hashlib,subprocess,sys,re
+from pathlib import Path
+src=Path(sys.argv[1]);root=Path(sys.argv[2]).resolve()
+assert root.name=="Keel-Demo" and root.is_dir()
+assert set(p.name for p in (root/".keel").iterdir())=={"config.yaml","architecture.yaml","run.yaml","state.yaml","progress.yaml"}
+assert all(p.is_file() and not p.is_symlink() for p in (root/".keel").iterdir())
+# No external project source, executable project files or symlinks.
+# Allow only IDE-generated .idea settings and the five metadata records.
+assert all(p.name in (".keel",".idea") for p in root.iterdir())
+for p in root.rglob("*"):
+    assert not p.is_symlink()
+    if p.is_file(): assert p.suffix not in (".sh",".exe",".bat",".cmd",".ps1",".jar",".class",".so",".dll",".py",".js",".ts")
+def call(*cmd):return subprocess.check_output(cmd,text=True)
+assert call("identify","-format","%wx%h",str(src)).strip()=="1440x900"
+wid=call("xdotool","getactivewindow").strip()
+name=call("xdotool","getwindowname",wid).strip()
+info=call("xwininfo","-id",wid)
+def get(label):return int(re.search(re.escape(label)+r":\s*(-?\d+)",info).group(1))
+x,y,w,h=(get(k) for k in ("Absolute upper-left X","Absolute upper-left Y","Width","Height"))
+print("Fresh trust active window:",name,"geometry",x,y,w,h)
+assert 380<=x<=430 and 330<=y<=390 and 600<=w<=670 and 140<=h<=230
+# Every region is taken from the owner's visually reviewed verified diagnostic,
+# at absolute 1440x900 coordinates; raw row-major RGB 8-bit exact hashes.
+regions=[
+ ("Trust Project",(620,503,113,29),"a2fae39ea7c2b11a3a765ea4a186a72e17c767f7bfa64e7c1e6a824e20c7b958"),
+ ("Preview in Safe Mode",(743,504,165,27),"c677f6404c38ce06cd1e077422e0bb7a325195e25b61965ebf8791b8c5a2947e"),
+ ("Don't Open",(920,504,99,27),"95d9aafdde8f36151603e4c8d43815646863097324a4ffb5cb01dd2aca592688"),
+ ("Trust all projects checkbox UNCHECKED",(466,471,16,17),"8935b68f29d4c9c838ede0e754978f954b3869ffeb26f1f88edcc1af3dd230d9"),
+ ("Trust and Open Project Keel-Demo heading",(466,375,247,25),"7593ce0c0fc3d587cacb49b95e84df78ebd7fa2accd31ebc5673e5e61e8a466a")
+]
+for label,(xx,yy,ww,hh),expected in regions:
+    raw=subprocess.check_output(["convert",str(src),"-crop",f"{ww}x{hh}+{xx}+{yy}","+repage","-alpha","off","-colorspace","sRGB","-depth","8","rgb:-"])
+    assert len(raw)==ww*hh*3
+    observed=hashlib.sha256(raw).hexdigest()
+    print("Fresh trust dialog pixel SHA",label,observed)
+    assert observed==expected,"Mismatch in exact reviewed trust dialog region "+label
+# All five regions match, including exact project name and unchecked broad-trust checkbox.
+# Click only the singular approved project's Trust Project button, never checkbox or other buttons.
+subprocess.run(["xdotool","mousemove","676","517","click","1"],check=True)
+print("Verified all five exact trust dialog templates. Trusted only controlled Keel-Demo.")
+PYTRUST
+}
 agreement_accepted=0
 telemetry_declined=0
+project_trusted=0
+project_ready=0
 for i in {1..70}; do
   sleep 3
   kill -0 "$IDE_PID" 2>/dev/null || { tail -50 idea.log; exit 1; }
@@ -310,32 +358,43 @@ for i in {1..70}; do
     continue
   fi
   if grep -Eiq 'Trust (and Open )?(the )?Project|Trust Project' screen.txt; then
-    click_exact_line '(Trust Project|Trust and Open Project|Trust and Open)' || { cat screen.txt; exit 1; }
-    echo "Trusted the synthetic demo project only"
+    test "$project_trusted" -eq 0 || { cat screen.txt; echo "Trust prompt did not dismiss"; exit 1; }
+    click_trust_demo || { cat screen.txt; exit 1; }
+    project_trusted=1
+    sleep 8
     continue
   fi
-  if grep -Eiq 'Keel.Demo' screen.txt && grep -Eiq 'Project|Search Everywhere|Navigation' screen.txt; then
+  active_title=$(xdotool getactivewindow getwindowname 2>/dev/null || true)
+  if [ "$project_trusted" -eq 1 ] && [[ "$active_title" == *Keel-Demo* ]] && [[ "$active_title" != *Trust* ]]; then
+    echo "Active trusted synthetic project window: $active_title"
     xdotool getactivewindow windowsize 1440 900 || true
     xdotool getactivewindow windowmove 0 0 || true
-    sleep 3
+    sleep 6
+    project_ready=1
     break
   fi
 done
 echo "IDE current screen:"
 cat screen.txt
+test "$project_ready" -eq 1 || { echo "Actual trusted project window was not observed"; exit 1; }
 # Use IntelliJ's real Find Action UI (not a screenshot mock).
 xdotool key ctrl+shift+a
 sleep 2
 xdotool type --delay 75 'Keel: Inspect Local Metadata'
-sleep 4
+sleep 5
 capture "$OUT/01-keel-find-action.png"
-ocr "$OUT/01-keel-find-action.png" | tee action.txt
+ocr "$OUT/01-keel-find-action.png" > action.txt
+convert "$OUT/01-keel-find-action.png" -colorspace gray -negate -contrast-stretch 1%x1% -resize 150% "$WORK/action-contrast.png"
+ocr "$WORK/action-contrast.png" >> action.txt
+cat action.txt
 grep -Eiq 'Keel.*Inspect|Inspect Local Metadata' action.txt
 xdotool key Return
 for i in {1..25}; do
   sleep 2
   capture "$WORK/current.png"
   ocr "$WORK/current.png" > dialog.txt
+  convert "$WORK/current.png" -colorspace gray -negate -contrast-stretch 1%x1% -resize 150% "$WORK/dialog-contrast.png"
+  ocr "$WORK/dialog-contrast.png" >> dialog.txt
   if grep -Eiq 'architecture.*1.*module' dialog.txt && grep -Eiq 'review.only command plan|recorded review' dialog.txt; then
      cp "$WORK/current.png" "$OUT/02-keel-local-metadata.png"
      break
