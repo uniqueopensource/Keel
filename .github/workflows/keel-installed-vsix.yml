@@ -1,4 +1,5 @@
 name: Keel Installed Extension Tests
+# Retest exact stock-installed VSIX manifest checksum and bounded host diagnostics.
 on:
   push:
     branches: [qualification-once-20261224]
