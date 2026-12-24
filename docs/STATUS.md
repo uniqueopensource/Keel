@@ -2,7 +2,7 @@
 
 Expanded local source reference, not a production release. Source tests passed with Node 24.24.0 on six native hosts; see the run evidence below. Generated `.yaml` records are JSON; the CLI accepts a bounded block-YAML subset. No account,
 network, runtime dependencies, build process, or service is required for the
-local reference CLI. No registry publication or application release version assignment has been made. Native editor qualification is partial; see the evidence below.
+local reference CLI. No registry publication or application release version assignment has been made. Six native editor host tests passed; native folder-picker and packaged marketplace installation remain unqualified.
 
 ## Requested 150 features: scope ledger
 
@@ -53,7 +53,7 @@ local reference CLI. No registry publication or application release version assi
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
 - Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
 - 17 JSON schemas validated with an existing local standards validator (44 good/32 invalid fixtures). Restricted YAML parser and actual CLI document reads tested.
-- Read-only VS Code inspector candidate passes mock command, genuine filesystem and four native editor host tests; see below. Local CI entry point verifies the updated example.
+- Read-only VS Code inspector candidate passes mock command, genuine filesystem and six native editor host tests; see below. Local CI entry point verifies the updated example.
 - Example Python CLI executed separately against synthetic data; project memory and a local checkpoint were recorded and resumed. No claim of three model sessions or context reduction.
 - Local eval records distinguish user reports from independent verification. No command execution, deployment, package install, Git hook, Git write, external networking, remote imports or agent orchestration.
 
@@ -167,4 +167,37 @@ CRLF line endings account for the observed differences from the macOS source
 file hashes; the original Git blobs and CRLF transforms both matched.
 The test chose a synthetic temporary folder instead of opening the native
 picker. No marketplace install, native picker or production certification
-is implied. Linux editor qualification remains open.
+is implied. The two Linux stock archive jobs remained incomplete at that checkpoint; the signed package retests below complete the native host checks.
+
+## All six native editor hosts verified
+
+[Linux retest 51506640616](https://github.com/uniqueopensource/Keel/actions/runs/51506640616)
+passed Linux x64 using the exact Microsoft Code Debian package authenticated
+against the signed repository index and independently matching the official
+update metadata, with its normal sandbox intact. ARM64 stopped before
+installation when APT proposed an additional package. A read-only
+[diagnostic run 51506920133](https://github.com/uniqueopensource/Keel/actions/runs/51506920133)
+identified only Ubuntu noble `xdg-utils` 1.1.3-4.1ubuntu3. The owner approved
+that specific dependency on the disposable ARM64 runner. The
+[final ARM64 run 51507331594](https://github.com/uniqueopensource/Keel/actions/runs/51507331594)
+verified the exact Ubuntu package SHA-256, the authenticated Microsoft Code
+package, and actual native extension-host PASS evidence. No sandbox controls
+were disabled; editor tests ran as an ordinary user.
+
+| Native VS Code 1.151.1 host | Actual extension host evidence |
+|---|---|
+| Windows x64 | PASS |
+| Windows ARM64 | PASS |
+| macOS Intel | PASS |
+| macOS Apple Silicon | PASS |
+| Linux x64 | PASS |
+| Linux ARM64 | PASS |
+
+Six hosts passed across three execution runs, not a single six-row workflow.
+Exact unchanged extension source at `9aab9af103d558e22ae7e709d0ca4c6830eeca10`
+was tested; Windows files differed only by verified CRLF normalization.
+All six tests used the actual desktop extension host, command registration,
+production callback through the native command service, and real output
+channel with a synthetic folder selection. Native folder picker, packaged
+VSIX installation, registry publication and independent production security
+review remain separate gates. No Keel version or release tag was assigned.
