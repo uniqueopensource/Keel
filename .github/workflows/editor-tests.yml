@@ -7,6 +7,11 @@ on:
         type: boolean
         required: true
         default: false
+      linux_arm64_dependency:
+        description: 'Approve only Ubuntu xdg-utils 1.1.3-4.1ubuntu3 for the disposable ARM64 runner'
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 jobs:
@@ -31,6 +36,12 @@ jobs:
         shell: bash
         run: |
           echo 'Linux qualification requires explicit disposable-runner installation approval.'
+          exit 1
+      - name: Require explicit ARM64 Ubuntu dependency approval
+        if: ${{ matrix.platform == 'linux' && matrix.arch == 'arm64' && inputs.linux_arm64_dependency != true }}
+        shell: bash
+        run: |
+          echo 'ARM64 qualification requires explicit approval for the one pinned Ubuntu dependency.'
           exit 1
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -106,6 +117,33 @@ jobs:
                   assert subprocess.check_output(['dpkg-deb','--field',str(pkg),field],text=True,timeout=15).strip()==want
               existing=subprocess.run(['dpkg-query','-W','-f=${db:Status-Abbrev} ${Version}','code'],capture_output=True,text=True,timeout=15)
               assert existing.returncode==1, 'Expected clean runner; existing Code not changed: '+existing.stdout.strip()
+              if arch=='arm64':
+                  assert os.environ['RUNNER_ARCH']=='ARM64'
+                  xv='1.1.3-4.1ubuntu3'
+                  xs='499ad8b146f8d6f092ada8f878e7c6d93239caf29ce92c1381fe94e314169986'
+                  xname=f'xdg-utils_{xv}_all.deb'; xpath=f'pool/main/x/xdg-utils/{xname}'
+                  xq=subprocess.run(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','xdg-utils'],capture_output=True,text=True,timeout=15)
+                  if xq.returncode==0:
+                      assert xq.stdout==xv+'|installed','Existing xdg-utils not modified'
+                      print('KEEL_XDG_EXISTING '+json.dumps({'version':xv}))
+                  else:
+                      assert xq.returncode==1,'Unexpected package query failure'
+                      meta=subprocess.check_output(['apt-cache','show',f'xdg-utils={xv}'],text=True,timeout=30)
+                      xrows=[dict(l.split(': ',1) for l in stanza.splitlines() if ': ' in l) for stanza in meta.split('\n\n') if stanza.strip()]
+                      assert xrows and all(r.get('Package')=='xdg-utils' and r.get('Version')==xv and r.get('Architecture')=='all' and r.get('SHA256')==xs and r.get('Size')=='61970' and r.get('Filename')==xpath for r in xrows),'Ubuntu xdg-utils metadata mismatch'
+                      apt=['apt-get','-s','--no-install-recommends','--no-upgrade','--no-remove','install']
+                      plan=subprocess.check_output(apt+[f'xdg-utils={xv}'],text=True,timeout=60)
+                      actions=[l for l in plan.splitlines() if re.match(r'^(Inst|Remv|Conf) ',l)]
+                      assert len(actions)==2 and re.fullmatch(r'Inst xdg-utils \('+re.escape(xv)+r' Ubuntu:24\.04/noble \[all\]\)',actions[0]) and re.fullmatch(r'Conf xdg-utils \('+re.escape(xv)+r' Ubuntu:24\.04/noble \[all\]\)',actions[1]), actions
+                      print('KEEL_XDG_INSTALL_PLAN '+json.dumps(actions))
+                      subprocess.run(['apt-get','download',f'xdg-utils={xv}'],cwd=home,check=True,timeout=90)
+                      xpkg=home/xname
+                      assert xpkg.is_file() and not xpkg.is_symlink() and xpkg.stat().st_size==61970 and hashlib.sha256(xpkg.read_bytes()).hexdigest()==xs,'Ubuntu xdg-utils payload mismatch'
+                      for field,want in [('Package','xdg-utils'),('Version',xv),('Architecture','all')]:
+                          assert subprocess.check_output(['dpkg-deb','--field',str(xpkg),field],text=True,timeout=15).strip()==want
+                      subprocess.run(['sudo','-n','env','DEBIAN_FRONTEND=noninteractive','dpkg','--install',str(xpkg)],check=True,timeout=120)
+                      assert subprocess.check_output(['dpkg-query','-W','-f=${Version}|${db:Status-Status}','xdg-utils'],text=True,timeout=15)==xv+'|installed'
+                      print('KEEL_XDG_PROVISIONED '+json.dumps({'version':xv,'sha256':xs,'architecture':'all'}))
               sim=subprocess.check_output(['apt-get','-s','--no-install-recommends','--no-upgrade','--no-remove','install',str(pkg)],text=True,timeout=60)
               assert not re.search(r'^Remv ',sim,re.M) and re.findall(r'^Inst (\S+)',sim,re.M)==['code'], 'Refusing non-Code package changes'
               subprocess.run(['sudo','-n','debconf-set-selections'],input='code code/add-microsoft-repo boolean false\n',text=True,check=True,timeout=15)
