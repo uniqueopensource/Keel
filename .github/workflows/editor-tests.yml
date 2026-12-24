@@ -1,0 +1,121 @@
+name: Keel Editor Tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: linux-x64, platform: linux, arch: x64, file: code-stable-x64-1797643138.tar.gz, sha256: 'c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255'}
+          - {runner: ubuntu-24.04-arm, target: linux-arm64, platform: linux, arch: arm64, file: code-stable-arm64-1797642897.tar.gz, sha256: '29b3a13fb1e730602330c96406a97a3afb57f95c9ec5d20e9fb59acd4b639404'}
+          - {runner: macos-15-intel, target: darwin, platform: darwin, arch: x64, file: VSCode-darwin.zip, sha256: 'fefeda8bc56185c816290a444ec71713c9e3f4d1c32c609ba05a5dd73f57d1af'}
+          - {runner: macos-15, target: darwin-arm64, platform: darwin, arch: arm64, file: VSCode-darwin-arm64.zip, sha256: 'c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643'}
+          - {runner: windows-2025, target: win32-x64-archive, platform: win32, arch: x64, file: VSCode-win32-x64-1.151.1.zip, sha256: '4e6ab3d7468ea9c0aeb743c81a38af44031605be9e410f62d6f830ed5e46d75a'}
+          - {runner: windows-11-arm, target: win32-arm64-archive, platform: win32, arch: arm64, file: VSCode-win32-arm64-1.151.1.zip, sha256: '3d0c9c0e7bb9237b3191549409fc3067889ecebc2ba0edea560c4d85265b9147'}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: 9aab9af103d558e22ae7e709d0ca4c6830eeca10
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24.24.0'
+          architecture: ${{ matrix.arch }}
+          package-manager-cache: false
+          check-latest: false
+      - name: Exact stock editor and synthetic development-host test
+        shell: python
+        env:
+          TARGET: ${{ matrix.target }}
+          HOST_PLATFORM: ${{ matrix.platform }}
+          HOST_ARCH: ${{ matrix.arch }}
+          ARCHIVE_FILE: ${{ matrix.file }}
+          ARCHIVE_SHA256: ${{ matrix.sha256 }}
+        run: |
+          import hashlib, json, os, plistlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.parse, urllib.request, zipfile
+          from pathlib import Path
+          version, commit = '1.151.1', '5333c1dd678257d8b3d71cbd683e0923ad2d3d0d'
+          revision = '9aab9af103d558e22ae7e709d0ca4c6830eeca10'
+          target, platform, arch, name, expected = (os.environ[k] for k in ('TARGET','HOST_PLATFORM','HOST_ARCH','ARCHIVE_FILE','ARCHIVE_SHA256'))
+          def require(condition, message):
+              if not condition: raise RuntimeError(message)
+          def read_json(p):
+              return json.loads(p.read_text(encoding='utf-8-sig'))
+          node = shutil.which('node')
+          require(node and sys.platform == platform, 'Wrong platform / Node unavailable')
+          require(os.environ['RUNNER_ARCH'].lower() == arch, 'Wrong native runner architecture')
+          identity = json.loads(subprocess.check_output([node,'-p','JSON.stringify({platform:process.platform,arch:process.arch,version:process.version})'],text=True,timeout=15))
+          require(identity == {'platform':platform,'arch':arch,'version':'v24.24.0'}, 'Wrong Node architecture/version; no emulation accepted')
+          require(subprocess.check_output(['git','rev-parse','HEAD'],text=True,timeout=15).strip()==revision,'Wrong source revision')
+          require(re.fullmatch(r'[0-9a-f]{64}',expected) and Path(name).name==name,'Invalid archive pin')
+          temp=Path(tempfile.mkdtemp(prefix='keel-editor-',dir=os.environ['RUNNER_TEMP'])).resolve()
+          archive,unpacked=temp/name,temp/'editor'
+          unpacked.mkdir()
+          host='vscode.download.prss.microsoft.com'
+          url=f'https://{host}/dbazure/download/stable/{commit}/{name}'
+          class SameOfficialHost(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  u=urllib.parse.urlsplit(newurl)
+                  require(u.scheme=='https' and u.hostname==host and not u.username and not u.password and u.port in (None,443),'Unexpected download redirect')
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          h,size=hashlib.sha256(),0
+          with urllib.request.build_opener(SameOfficialHost()).open(url,timeout=30) as response,archive.open('xb') as out:
+              while True:
+                  block=response.read(1024*1024)
+                  if not block: break
+                  size+=len(block)
+                  require(size<=1024*1024*1024,'Archive exceeds 1 GiB')
+                  h.update(block);out.write(block)
+          require(size>0 and h.hexdigest()==expected,'Official archive SHA256 mismatch')
+          if platform=='linux':
+              with tarfile.open(archive,'r:gz') as z:
+                  require(hasattr(tarfile,'data_filter'),'Safe tar extraction unavailable')
+                  z.extractall(unpacked,filter='data')
+              app=unpacked/f'VSCode-linux-{arch}'
+              exe,metadata=app/'code',app/'resources'/'app'
+          elif platform=='darwin':
+              subprocess.run(['/usr/bin/ditto','-x','-k',str(archive),str(unpacked)],check=True,timeout=180)
+              app=unpacked/'Visual Studio Code.app'
+              subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True,timeout=90)
+              with (app/'Contents'/'Info.plist').open('rb') as p: binary=plistlib.load(p)['CFBundleExecutable']
+              require(binary and Path(binary).name==binary,'Invalid app executable')
+              exe,metadata=app/'Contents'/'MacOS'/binary,app/'Contents'/'Resources'/'app'
+          else:
+              with zipfile.ZipFile(archive) as z: z.extractall(unpacked)
+              candidates=[unpacked,unpacked/commit[:10]]
+              roots=[p for p in candidates if (p/'resources'/'app'/'product.json').is_file()]
+              require(len(roots)==1,'Unexpected Windows archive layout')
+              app=roots[0]
+              exe,metadata=unpacked/'Code.exe',app/'resources'/'app'
+          require(exe.is_file(),'Expected stock editor executable absent')
+          require(read_json(metadata/'product.json').get('commit')==commit and read_json(metadata/'package.json').get('version')==version,'Editor commit/version mismatch')
+          linux_prefix=[]
+          if platform=='linux':
+              xvfb=shutil.which('xvfb-run')
+              require(xvfb and shutil.which('Xvfb') and shutil.which('xauth'),'Supported Xvfb display unavailable')
+              linux_prefix=[xvfb,'-a']
+          subprocess.run([node,'--test','qualification/editor/stage.test.cjs'],check=True,timeout=60)
+          stage=json.loads(subprocess.check_output([node,'qualification/editor/prepare-host.cjs','--stage-parent',str(temp),'--test-version','0.0.0-qualification.0'],text=True,timeout=60))
+          staged=Path(stage['stage']).resolve()
+          require(staged.parent==temp and stage.get('qualificationOnly') is True,'Unexpected staged fixture')
+          args=['--extensionDevelopmentPath='+str(staged/'extension'),'--extensionTestsPath='+str(staged/'extension'/'host-tests.cjs'),'--user-data-dir='+str(staged/'profile'),'--extensions-dir='+str(staged/'extensions'),'--disable-extensions','--skip-welcome','--skip-release-notes','--disable-telemetry']
+          require(stage['launchArguments']==args,'Unexpected host arguments')
+          require(not (staged/'host-evidence.json').exists(),'Unexpected prior evidence')
+          allowed={'PATH','HOME','USERPROFILE','SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','TEMP','TMP','TMPDIR','LANG','LC_ALL','USER','LOGNAME','USERNAME','APPDATA','LOCALAPPDATA','PROGRAMDATA','PROGRAMFILES','PROGRAMFILES(X86)','PROCESSOR_ARCHITECTURE','HOMEDRIVE','HOMEPATH','DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS'}
+          child={k:v for k,v in os.environ.items() if k.upper() in allowed}
+          subprocess.run(linux_prefix+[str(exe)]+args,check=True,timeout=240,stdin=subprocess.DEVNULL,env=child)
+          result=read_json(staged/'host-evidence.json')
+          expected_fields={'outcome':'PASS','hostVersion':version,'platform':platform,'arch':arch,'desktop':True,'extensionDiscovered':True,'productionModuleActivated':True,'productionCommandRegistered':True,'nativeCommandServiceCallbackPassed':True,'nativeOutputChannelExercised':True,'chooser':'synthetic local folder response','nativePickerQualified':False,'releaseQualified':False}
+          require(all(result.get(k)==v for k,v in expected_fields.items()),'Host evidence absent, incorrect, or wrong native architecture')
+          report={'source':revision,'target':target,'officialEditorCommit':commit,'officialArchive':url,'archiveSHA256':expected,'node':identity,'exactExtensionFiles':stage['sourceFilesSha256'],'host':result}
+          print('KEEL_EDITOR_EVIDENCE '+json.dumps(report,separators=(',',':')))
