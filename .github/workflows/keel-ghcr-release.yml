@@ -1,0 +1,107 @@
+name: Keel one-time GHCR 0.1.0 publication
+on:
+  push:
+    branches:
+      - keel-scratch-native-qualification
+    paths:
+      - '.github/workflows/keel-ghcr-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: keel-ghcr-release-0.1.0
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'uniqueopensource/Keel' && github.ref == 'refs/heads/keel-scratch-native-qualification' && github.event_name == 'push' && github.run_attempt == 1 && github.event.before == '6aa0b75fcf10a83283efdebf07c95630b6bd968b'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - name: Confirm matching public source and destination absent
+        env:
+          GHCR_JOB_TOKEN: ${{ github.token }}
+        run: |
+          python3 qualification/docker-scratch/ghcr-release-guard.py source
+          python3 qualification/docker-scratch/ghcr-release-guard.py absent 0.1.0 0.1.0-linux-amd64 0.1.0-linux-arm64
+  amd64:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          submodules: false
+          lfs: false
+      - name: Requalify exact image then push only this platform
+        id: publish
+        env:
+          GHCR_JOB_TOKEN: ${{ github.token }}
+        run: bash qualification/docker-scratch/ghcr-release-platform.sh amd64
+  arm64:
+    needs: preflight
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          submodules: false
+          lfs: false
+      - name: Requalify exact image then push only this platform
+        id: publish
+        env:
+          GHCR_JOB_TOKEN: ${{ github.token }}
+        run: bash qualification/docker-scratch/ghcr-release-platform.sh arm64
+  index:
+    needs: [amd64, arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - name: Create final index only from verified native image digests
+        env:
+          GHCR_JOB_TOKEN: ${{ github.token }}
+          AMD: ${{ needs.amd64.outputs.digest }}
+          ARM: ${{ needs.arm64.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AMD" =~ ^sha256:[a-f0-9]{64}$ && "$ARM" =~ ^sha256:[a-f0-9]{64}$ && "$AMD" != "$ARM" ]]
+          helper=qualification/docker-scratch/ghcr-release-guard.py
+          python3 "$helper" source
+          python3 "$helper" absent 0.1.0
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/keel-ghcr-index-auth.XXXXXX")
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_JOB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag ghcr.io/uniqueopensource/keel:0.1.0 "ghcr.io/uniqueopensource/keel@$AMD" "ghcr.io/uniqueopensource/keel@$ARM"
+          python3 "$helper" index 0.1.0 "$AMD" "$ARM"
