@@ -1,0 +1,2 @@
+# Preserve exact bytes of the reviewed Scoop manifest on Windows checkouts.
+qualification/channels/bucket/keel.json text eol=lf

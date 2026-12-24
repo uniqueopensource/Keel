@@ -9,7 +9,8 @@ if ([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
 if ((Get-ExecutionPolicy).ToString() -notin @('RemoteSigned','Unrestricted')) { throw 'INCOMPLETE: current PowerShell execution policy does not permit the supported normal Scoop bootstrap' }
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'INCOMPLETE: restricted PowerShell language mode' }
 $Manifest = (Resolve-Path -LiteralPath $Manifest).Path
-if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e060d11b6d9d2271e2c2731a9c86e6b980c1421900470257e141cd55fee7c30c') { throw 'Manifest digest mismatch' }
+$actualManifestDigest = (Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualManifestDigest -ne 'e060d11b6d9d2271e2c2731a9c86e6b980c1421900470257e141cd55fee7c30c') { throw "Manifest digest mismatch: observed $actualManifestDigest" }
 $root = Join-Path $env:RUNNER_TEMP ('keel-scoop-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 $env:SCOOP = Join-Path $root 'scoop'

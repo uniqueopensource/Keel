@@ -35,15 +35,32 @@ python3 - "$root/release.tar.gz" <<'PY'
 import hashlib,pathlib,sys
 p=pathlib.Path(sys.argv[1]);assert hashlib.sha256(p.read_bytes()).hexdigest()=='33aeda9fef1a7b0eab1b44fc9a4abb8017d7a81bbb566142746922915f21ce78'
 PY
-brew info --json=v2 node@24 > "$root/node24.json"
-python3 - "$root/node24.json" "$expected" <<'PY'
+check_node24_metadata() {
+    python3 - "$1" "$expected" <<'PY'
 import json,pathlib,sys
 j=json.loads(pathlib.Path(sys.argv[1]).read_text())['formulae'][0]
 targets={'linux-x64':('x86_64_linux','900d64bef4c22db2f31434f0ed4941e1e8560606b999909fca08048e7d05ccee'),'linux-arm64':('arm64_linux','c91e6bba9f4fd027b944df923af8f089c0dee25eed973a04761cc4fd94819341'),'macos-arm64':('arm64_sequoia','98b6287511f32699c92ecc748b53fa979a595fee32aef57d94740a5c1f67e8bc')}
 arch,sha=targets[sys.argv[2]]
+actual=j.get('bottle',{}).get('stable',{}).get('files',{}).get(arch,{}).get('sha256')
+print(json.dumps({'node24_version':j.get('versions',{}).get('stable'),'revision':j.get('revision'),'tap_git_head':j.get('tap_git_head'),'bottle_tag':arch,'expected_bottle_sha256':sha,'observed_bottle_sha256':actual,'bottle_manifest_sha256':j.get('bottle',{}).get('stable',{}).get('manifest_sha256')},sort_keys=True),flush=True)
 assert j['versions']['stable']=='24.24.0','INCOMPLETE: official Node24 version changed; re-review the dependency'
-assert j['bottle']['stable']['files'][arch]['sha256']==sha,'INCOMPLETE: official Node24 bottle changed; re-review the dependency'
+assert actual==sha,'INCOMPLETE: official Node24 bottle changed; re-review the dependency'
 PY
+}
+brew info --json=v2 node@24 > "$root/node24.json"
+if ! check_node24_metadata "$root/node24.json"; then
+    if [[ $expected != macos-arm64 ]] || ! grep -Fq HOMEBREW_FORCE_API_AUTO_UPDATE "$repo/Library/Homebrew/env_config.rb"; then
+        echo 'INCOMPLETE: metadata mismatch and reviewed API-only refresh is unavailable for this target' >&2
+        exit 1
+    fi
+    # Official, isolated API refresh; never update the installed Homebrew checkout
+    # or disable bottle checks. A new disposable cache leaves existing caches intact.
+    export HOMEBREW_CACHE="$root/fresh-official-cache"
+    export HOMEBREW_API_DOMAIN="https://formulae.brew.sh/api"
+    mkdir "$HOMEBREW_CACHE"
+    HOMEBREW_FORCE_API_AUTO_UPDATE=1 brew info --json=v2 node@24 > "$root/node24-refreshed.json"
+    check_node24_metadata "$root/node24-refreshed.json"
+fi
 if ! brew list --versions node@24 | grep -q '^node@24 '; then brew install node@24; fi
 runtime="$(brew --prefix node@24)/bin/node"
 [[ -x "$runtime" && $("$runtime" --version) == v24.24.0 ]] || { echo 'INCOMPLETE: exact native Node prerequisite not present' >&2; exit 1; }
