@@ -377,6 +377,86 @@ done
 echo "IDE current screen:"
 cat screen.txt
 test "$project_ready" -eq 1 || { echo "Actual trusted project window was not observed"; exit 1; }
+# Polish the actual live GUI only: open an existing canonical fixture file
+# and dismiss first-run transient notifications through ordinary Find Action.
+# No pixel editing, no changes to feature settings or plugin/package, no AI
+# promotion button, no sign-in/install. The original fixture hashes must match.
+read_visible() {
+  local target="$1" result="$2"
+  ocr "$target" > "$result"
+  convert "$target" -colorspace gray -negate -contrast-stretch 1%x1% -resize 150% "$WORK/polish-contrast.png"
+  ocr "$WORK/polish-contrast.png" >> "$result"
+}
+# Let ordinary indexing settle, reasonably bounded; don't interact with promotions.
+for i in {1..10}; do
+  sleep 5
+  capture "$WORK/current.png"
+  read_visible "$WORK/current.png" "$WORK/polish.txt"
+  if ! grep -Eiq 'Analyzing project|Indexing' "$WORK/polish.txt"; then break; fi
+done
+test -f "$WORK/Keel-Demo/.keel/architecture.yaml"
+xdotool key ctrl+shift+n
+sleep 2
+capture "$WORK/current.png"
+read_visible "$WORK/current.png" "$WORK/polish.txt"
+if grep -Eiq 'Files|Enter file name' "$WORK/polish.txt"; then
+  xdotool type --delay 80 'architecture.yaml'
+  sleep 3
+  capture "$WORK/current.png"
+  read_visible "$WORK/current.png" "$WORK/polish.txt"
+  cat "$WORK/polish.txt"
+  if grep -Eiq 'architecture[.]yaml' "$WORK/polish.txt" && grep -Eiq '[.]keel|Keel-Demo' "$WORK/polish.txt"; then
+    xdotool key Return
+    sleep 5
+    capture "$WORK/current.png"
+    read_visible "$WORK/current.png" "$WORK/polish.txt"
+    if grep -Eiq 'architecture[.]yaml' "$WORK/polish.txt" && grep -Eiq '"modules"|dependencies|observation_complete|language' "$WORK/polish.txt"; then
+      echo "Actual synthetic architecture.yaml open in editor"
+    else
+      echo "Could not confirm actual fixture editor; best authentic UI retained"
+      xdotool key Escape
+    fi
+  else
+    echo "Fixture file result was not recognized; do not activate uncertain result"
+    xdotool key Escape
+  fi
+else
+  echo "File-search UI was not recognized; do not type"
+  xdotool key Escape
+fi
+# Find the ordinary notification dismissal action. Don't modify settings
+# or silence future notifications. Logs remain available for actual warnings.
+xdotool key ctrl+shift+a
+sleep 2
+capture "$WORK/current.png"
+read_visible "$WORK/current.png" "$WORK/polish.txt"
+if grep -Eiq 'Actions|Find Action' "$WORK/polish.txt"; then
+  xdotool type --delay 80 'Clear All Notifications'
+  sleep 3
+  capture "$WORK/current.png"
+  read_visible "$WORK/current.png" "$WORK/polish.txt"
+  cat "$WORK/polish.txt"
+  # Require an action result (rather than merely typed query) with its exact
+  # visible label; OCR duplicates across original/contrast views are not enough.
+  ocr "$WORK/current.png" > "$WORK/notification-original.txt"
+  if [ "$(grep -Eic 'Clear All Notifications' "$WORK/notification-original.txt" || true)" -ge 2 ]; then
+    xdotool key Return
+    sleep 3
+    echo "Dismissed current notifications through verified UI action"
+  else
+    echo "Notification dismissal action not positively identified; leave notices intact"
+    xdotool key Escape
+  fi
+else
+  echo "Find Action UI not confirmed; leave notifications intact"
+  xdotool key Escape
+fi
+# Ensure no unexpected user interaction gates before capture.
+capture "$WORK/current.png"
+read_visible "$WORK/current.png" "$WORK/polish.txt"
+if grep -Eiq 'user agreement|license agreement|terms of service|sign in to|authorize access|grant permission' "$WORK/polish.txt"; then
+  cat "$WORK/polish.txt"; echo "Unexpected gate after ordinary GUI actions"; exit 1
+fi
 # Use IntelliJ's real Find Action UI (not a screenshot mock).
 xdotool key ctrl+shift+a
 sleep 2
