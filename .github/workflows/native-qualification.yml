@@ -19,15 +19,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - label: ubuntu-24.04
-            platform: linux
-            arch: x64
-          - label: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-          - label: windows-2025
-            platform: win32
-            arch: x64
           - label: windows-11-arm
             platform: win32
             arch: arm64
@@ -54,13 +45,23 @@ jobs:
           package-manager-cache: false
           check-latest: false
       - name: Pinned native CPython for independent schema checks
+        if: ${{ matrix.label != 'windows-11-arm' }}
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.13.11'
           architecture: ${{ matrix.arch }}
           check-latest: false
       - name: Install hash-pinned isolated independent schema validator
+        if: ${{ matrix.label != 'windows-11-arm' }}
         run: python qualification/schema-validator.py ${{ matrix.arch }}
+      - name: Use exact cached native Windows ARM64 CPython and validator
+        if: ${{ matrix.label == 'windows-11-arm' }}
+        shell: pwsh
+        run: |
+          $p = Join-Path $env:RUNNER_TOOL_CACHE 'Python/3.13.17/arm64/python.exe'
+          if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw 'Required cached native CPython 3.13.17 unavailable' }
+          & $p qualification/schema-validator.py arm64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native source tests and link capability
         run: node qualification/native.mjs source ${{ matrix.platform }} ${{ matrix.arch }} 24.24.0
       - name: Build twice and verify deterministic portable archive

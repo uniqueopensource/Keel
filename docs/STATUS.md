@@ -108,3 +108,17 @@ recommendation to deploy an unsupported runtime. Native desktop editor testing,
 independent review, external registry installations, and other production gates
 remain outstanding. This is source availability, not a versioned release or a
 production certification.
+
+## Hosted validator retest
+
+[Run 51499431153](https://github.com/uniqueopensource/Keel/actions/runs/51499431153)
+passed all 94 source tests on Linux x64, Linux ARM64 and Windows x64.
+All six portable builds and all 18 host/runtime smoke checks passed again.
+Windows ARM64 failed during CPython setup after the runner's cached native
+3.13.17 was removed while selecting 3.13.11. Both macOS jobs stopped at the
+validator's interpreter preflight; the likely cause is its universal2
+platform tag. No source-suite results were obtained for those three jobs.
+The next candidate will use the exact observed Windows ARM64 cache and
+allow a Darwin universal2 tag only when native machine and 64-bit checks
+also pass. The interpreter version check and wheel hash lock remain strict.
+A targeted three-host retest is needed; no production certification claimed.
