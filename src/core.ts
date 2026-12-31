@@ -184,15 +184,22 @@ async function observation(root:string) {
     }catch(_){diagnostics.push(err("manifest-invalid","package.json","Manifest is not readable supported JSON object; run plans unavailable."));}
   }
 
-  const pyManifests=["pyproject.toml","requirements.txt","setup.py","setup.cfg","pytest.ini"].filter(p=>set.has(p));
+  const pyManifests=["pyproject.toml","requirements.txt","setup.py","setup.cfg","pytest.ini","tox.ini","noxfile.py","uv.lock"].filter(p=>set.has(p));
   if(pyManifests.length){
     languages.add("Python");
     manifests.push(...pyManifests);
+    let pyprojectHasUv=false;
+    let pyprojectHasTox=false;
+    let pyprojectHasNox=false;
     // pyproject contents are used solely for conventional section/key and known framework names.
     if(set.has("pyproject.toml")){
       try {
         const toml=await readText(root,"pyproject.toml");
         if(toml.length>256*1024) throw new Error("manifest too long");
+        const hasToolSection=(tool:string)=>new RegExp("^\\s*\\[tool\\."+tool+"(?:\\.[^\\]\\r\\n]+)?\\]\\s*(?:#.*)?$","m").test(toml);
+        pyprojectHasUv=hasToolSection("uv");
+        pyprojectHasTox=hasToolSection("tox");
+        pyprojectHasNox=hasToolSection("nox");
         const known=["fastapi","flask","django","pytest","numpy","pandas"];
         for(const name of known){
           // Match conservative dependency tokens, not arbitrary URL/value text.
@@ -217,6 +224,14 @@ async function observation(root:string) {
         }
       }catch(_){diagnostics.push(err("manifest-unreadable","requirements.txt","Manifest could not be inspected; Python dependency observations are incomplete."));}
     }
+    const hasUv=set.has("uv.lock") || pyprojectHasUv;
+    const hasTox=set.has("tox.ini") || pyprojectHasTox;
+    const hasNox=set.has("noxfile.py") || pyprojectHasNox;
+    if(!commands.install&&hasUv)commands.install=buildCommand(["uv","sync"],set.has("uv.lock")?"uv.lock presence":"pyproject.toml [tool.uv] section");
+    // Explicit test runners take precedence over the generic pytest fallback.
+    if(hasTox)commands.test=buildCommand(["tox"],set.has("tox.ini")?"tox.ini presence":"pyproject.toml [tool.tox] section");
+    else if(hasNox)commands.test=buildCommand(["nox"],set.has("noxfile.py")?"noxfile.py presence":"pyproject.toml [tool.nox] section");
+    else if(hasUv)commands.test=buildCommand(["uv","run","pytest"],set.has("uv.lock")?"uv.lock presence":"pyproject.toml [tool.uv] section");
     if(!commands.install&&set.has("requirements.txt"))commands.install=buildCommand(["python","-m","pip","install","-r","requirements.txt"],"requirements.txt presence");
     if(!commands.test&&set.has("pytest.ini"))commands.test=buildCommand(["python","-m","pytest"],"pytest.ini presence");
     if(!commands.run&&set.has("main.py"))commands.run=buildCommand(["python","main.py"],"conventional root entry point");

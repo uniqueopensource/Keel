@@ -232,3 +232,73 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
   assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
  }
 });
+
+test('tox.ini suggests tox with source attribution and never executes it',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'tox.ini'),'[tox]\nenvlist = py\n');
+ const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+ assert.equal(init.ok,true);
+ assert.deepEqual(run.commands.test.argv,['tox']);
+ assert.equal(run.commands.test.source,'tox.ini presence');
+ assert.equal((await core(root,'test')).executed,false);
+});
+
+test('noxfile.py suggests nox with source attribution and never executes it',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'noxfile.py'),'def sessions(session):\n    pass\n');
+ const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+ assert.equal(init.ok,true);
+ assert.deepEqual(run.commands.test.argv,['nox']);
+ assert.equal(run.commands.test.source,'noxfile.py presence');
+ assert.equal((await core(root,'test')).executed,false);
+});
+
+test('pyproject tool.tox and tool.nox sections are recognized',async()=>{
+ for(const [section,expected,source] of [
+  ['tox',['tox'],'pyproject.toml [tool.tox] section'],
+  ['nox',['nox'],'pyproject.toml [tool.nox] section'],
+ ] as const){
+  const root=await fixture();
+  await writeFile(join(root,'pyproject.toml'),'[project]\nname = "fixture"\n\n[tool.'+section+']\n');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);
+  assert.deepEqual(run.commands.test.argv,expected);
+  assert.equal(run.commands.test.source,source);
+  assert.equal((await core(root,'test')).executed,false);
+ }
+});
+
+test('uv.lock and pyproject tool.uv suggest uv sync and uv run pytest',async()=>{
+ for(const [manifest,expectedSource] of [
+  ['uv.lock','uv.lock presence'],
+  ['pyproject.toml','pyproject.toml [tool.uv] section'],
+ ] as const){
+  const root=await fixture();
+  if(manifest==='uv.lock'){
+   await writeFile(join(root,'pyproject.toml'),'[project]\nname = "fixture"\n');
+   await writeFile(join(root,'uv.lock'),'version = 1\n');
+  }else{
+   await writeFile(join(root,'pyproject.toml'),'[project]\nname = "fixture"\n\n[tool.uv]\n');
+  }
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);
+  assert.deepEqual(run.commands.install.argv,['uv','sync']);
+  assert.equal(run.commands.install.source,expectedSource);
+  assert.deepEqual(run.commands.test.argv,['uv','run','pytest']);
+  assert.equal(run.commands.test.source,expectedSource);
+  assert.equal((await core(root,'test')).executed,false);
+ }
+});
+
+test('tox takes precedence over nox and pytest without changing install plans',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'tox.ini'),'[tox]\n');
+ await writeFile(join(root,'noxfile.py'),'def sessions(session):\n    pass\n');
+ await writeFile(join(root,'pyproject.toml'),'[tool.pytest.ini_options]\n');
+ const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+ assert.equal(init.ok,true);
+ assert.deepEqual(run.commands.test.argv,['tox']);
+ assert.equal(run.commands.test.source,'tox.ini presence');
+ assert.equal((await core(root,'test')).executed,false);
+});
+
