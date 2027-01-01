@@ -4,7 +4,7 @@ import { lstat } from "node:fs/promises";
 import { readData, writeData, readText, writeText, safePath, listFiles } from "./safeio.ts";
 import { memorySnapshot } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
-import { pyprojectRequirements, requirement } from "./pyproject.ts";
+import { pyprojectRequirements, requirement, type Requirement } from "./pyproject.ts";
 
 type Obj = Record<string, unknown>;
 type Issue = {code: string; file: string; message: string};
@@ -93,22 +93,41 @@ function err(code:string,file:string,message:string):Issue { return {code,file,m
 function validateRelative(p:unknown): p is string { return typeof p==="string" && cleanPath(p); }
 
 /**
- * The package names that other tools keep as keys of their own dependency tables, such as
+ * The requirements that other tools keep in their own dependency tables, such as
  * `[tool.poetry.dependencies]`, `[tool.poetry.group.dev.dependencies]` or
  * `[tool.pdm.dev-dependencies]`. `pyprojectRequirements` reads the tables of the standard, so a name
  * here is one it did not read. Poetry's `python` key holds the interpreter version, not a package.
+ * PDM's dev table keys a group, not a package, and lists the requirements of that group as strings.
  */
-function dependencyTableKeys(toml:string):string[]{
-  const names:string[]=[];
-  let inTable=false;
+function dependencyTableRequirements(toml:string):Requirement[]{
+  const found=new Map<string,Requirement>();
+  let inTable=false,collecting=false;
+  const keep=(r:Requirement|null):void=>{ if(r&&!found.has(r.name.toLowerCase()))found.set(r.name.toLowerCase(),r); };
+  const fromGroup=(text:string):void=>{
+    for(const quoted of text.match(/"[^"]*"|'[^']*'/g)||[]) keep(requirement(quoted.slice(1,-1)));
+  };
   for(const raw of toml.split(/\r?\n/)){
     const line=raw.replace(/(?:^|\s)#.*$/,"").trim();
     if(!line)continue;
+    if(collecting&&!line.startsWith("[")){
+      const close=line.indexOf("]");
+      fromGroup(close>=0?line.slice(0,close):line);
+      if(close>=0)collecting=false;
+      continue;
+    }
+    collecting=false;
     if(line.startsWith("[")){inTable=/\]$/.test(line)&&/(?:^|\.)(?:dev-)?dependencies\]$/.test(line);continue;}
-    const m=inTable?/^([A-Za-z0-9][A-Za-z0-9._-]{0,100})\s*=[^=]/.exec(line):null;
-    if(m&&m[1].toLowerCase()!=="python")names.push(m[1].toLowerCase());
+    const m=inTable?/^([A-Za-z0-9][A-Za-z0-9._-]{0,100})\s*=\s*(.*)$/.exec(line):null;
+    if(!m)continue;
+    if(m[2].startsWith("[")){ // a group, whose strings are the requirements in it
+      const close=m[2].indexOf("]");
+      fromGroup(close>=0?m[2].slice(0,close):m[2]);
+      collecting=close<0;
+      continue;
+    }
+    if(m[1].toLowerCase()!=="python")keep({name:m[1].toLowerCase()});
   }
-  return [...new Set(names)];
+  return [...found.values()];
 }
 
 function buildCommand(argv:string[],source:string):Command {
@@ -245,7 +264,7 @@ async function observation(root:string) {
         // Other tools, such as Poetry, keep their dependencies in tables of their own. Only a key of such
         // a table names a package: a description, a keyword or a comment that mentions one does not.
         const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
-        for(const name of dependencyTableKeys(toml)) if(!read.has(name))pushPython(name);
+        for(const dep of dependencyTableRequirements(toml)) if(!read.has(dep.name.toLowerCase()))pushPython(dep.name,dep.constraint);
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
       } catch (_) {diagnostics.push(err("manifest-unreadable","pyproject.toml","Manifest could not be inspected; Python planning is limited."));}
     }

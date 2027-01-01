@@ -191,6 +191,21 @@ rich = "^13.9"
  assert.deepEqual(frameworks,[]);
 });
 
+test('a dev group names the requirements in it, not the group',async()=>{
+ const {found}=await pythonDependencies(`[project]
+name = "x"
+version = "1"
+dependencies = ["httpx>=0.27"]
+[tool.pdm.dev-dependencies]
+test = ["pytest>=8"]
+lint = [
+  "ruff>=0.5",
+  "mypy",
+]
+`);
+ assert.deepEqual(found,['python httpx >=0.27','python mypy -','python pytest >=8','python ruff >=0.5']);
+});
+
 test('Go fixture detects declared module dependency and plans build without execution',async()=>{
  const root=await fixture(); await writeFile(join(root,'main.go'),'package main\nfunc main(){}\n');
  await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\nrequire (\n github.com/example/widget v1.2.3\n)\n');
