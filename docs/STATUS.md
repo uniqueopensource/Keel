@@ -23,7 +23,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F062–F065 | Schema and cross-reference lint on bounded JSON/YAML data | Tested; 17 interoperable Draft 2020-12 schemas, not full YAML 1.2 |
 | F066 | Metadata diff | Tested, not Git history diff |
 | F067–F068 | Prerequisite plan and fixed-tool presence check via doctor | Tested; no version probe, launch or auto-install |
-| F069 | Supported local import edges, declared dependencies and path graph data | Tested; no semantic graph proof or graphical UI |
+| F069 | Supported local import edges, declared dependencies and path graph data | Tests cover dotted JS/TS module names, route folders such as `(group)/[id]` and relative directory imports. Ambiguous matches add no edge. No semantic graph proof or graphical UI |
 | F070–F071 | Watch/guard | Not implemented; no automatic hooks or daemon |
 | F072–F074 | Local template list/show/search | Tested |
 | F075–F076 | Remote import/publication | Not implemented |

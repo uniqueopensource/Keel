@@ -32,6 +32,40 @@ async function project(files:Record<string,string>){
 }
 const source='export const one = 1;';
 
+test('resolves dotted names, route folders and directory-only JS and TS imports without guessing',async()=>{
+ const {r,edges}=await project({
+  'main.ts':[
+   "import './users.service';","import './(group)/[id]/page';","import './ambiguous.service';",
+   "import './mixed.name';","import './plain';","import './missing.js';","import '../outside';",
+  ].join('\n'),
+  'users.service.ts':source,'(group)/[id]/page.tsx':source,'plain.ts':source,
+  'ambiguous.service.ts':source,'ambiguous.service.js':source,'mixed.name.ts':source,'mixed.name/index.ts':source,
+  'missing.js.ts':source,'outside.ts':source,
+  'nested/main.ts':"export * from '..';\nimport './folder/';",
+  'nested/child.js':"const local = require('.');",
+  'nested/other.ts':"import './';",
+  'index.ts':source,'nested.ts':source,'nested/index.ts':source,'nested/folder.ts':source,'nested/folder/index.ts':source,
+ });
+ assert.deepEqual(edges,[
+  'main.ts > (group)/[id]/page.tsx','main.ts > plain.ts','main.ts > users.service.ts',
+  'nested/child.js > nested/index.ts','nested/main.ts > index.ts','nested/main.ts > nested/folder/index.ts',
+  'nested/other.ts > nested/index.ts',
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('an exact non-module file stops dotted import resolution, including alias fallbacks',async()=>{
+ const {edges}=await project({
+  'tsconfig.json':'{"compilerOptions":{"paths":{"@/*":["src/*","fallback/*"]}}}',
+  'main.cjs':"require('./settings.json');\nrequire('./generated.json');",
+  'settings.json':'{}','settings.json.js':source,'generated.json.ts':source,
+  'main.ts':"import '@/style.css';\nimport '@/generated.css';\nimport './custom.mjsx';",
+  'src/style.css':'','src/style.css.ts':source,'fallback/style.css.ts':source,
+  'src/generated.css.ts':source,'custom.mjsx':source,'custom.mjsx.ts':source,
+ });
+ assert.deepEqual(edges,['main.cjs > generated.json.ts','main.ts > custom.mjsx','main.ts > src/generated.css.ts']);
+});
+
 test('resolves the path aliases of the nearest tsconfig.json as TypeScript does',async()=>{
  const {r,edges}=await project({
   'tsconfig.json':`{
