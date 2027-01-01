@@ -117,8 +117,8 @@ function resolveJS(from:string,raw:string,files:Set<string>,inventory:Set<string
   const directoryOnly=raw.endsWith('/')||/(?:^|\/)\.\.?$/.test(raw);
   const p=posix.join(posix.dirname(from),raw,directoryOnly?'index':'');
   if(p==='..'||p.startsWith('../')||p.startsWith('/')||sensitivePath(p))return null;
-  // An exact file wins. A non-module such as settings.json also stops alias fallback.
-  if(inventory.has(p))return files.has(p)?p:'';
+  // Only a literal target can shadow a module. A directory's inferred index is never literal.
+  if(!directoryOnly&&inventory.has(p))return files.has(p)?p:'';
   if(jsExtensions.includes(posix.extname(p).toLowerCase()))return null;
   const bases=directoryOnly?[p]:[p,p+'/index'];
   const candidates=bases.flatMap(base=>jsExtensions.map(e=>base+e));

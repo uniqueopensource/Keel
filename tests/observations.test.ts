@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, writeFile, readFile, symlink} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {mkdtemp, mkdir, writeFile, readFile, realpath, symlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {coreCommand} from '../src/core.ts';
@@ -52,6 +53,19 @@ test('resolves dotted names, route folders and directory-only JS and TS imports 
   'nested/other.ts > nested/index.ts',
  ]);
  assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('an extensionless index shadows a literal file import but not a directory import',async()=>{
+ const {r,edges}=await project({
+  'main.cjs':"require('./folder/.');",
+  'literal.cjs':"require('./folder/index');",
+  'folder/index':'','folder/index.js':'module.exports = 1;',
+ });
+ const dir=await realpath(r);
+ const resolve=createRequire(join(dir,'main.cjs')).resolve;
+ assert.equal(resolve('./folder/.'),join(dir,'folder','index.js'));
+ assert.equal(resolve('./folder/index'),join(dir,'folder','index'));
+ assert.deepEqual(edges,['main.cjs > folder/index.js']);
 });
 
 test('an exact non-module file stops dotted import resolution, including alias fallbacks',async()=>{
