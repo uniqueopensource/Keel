@@ -165,7 +165,7 @@ test('pyproject.toml of another tool keeps its known names, and a malformed one 
  const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
  assert.deepEqual(spaces.found,['python httpx -']);
  const poetry=await pythonDependencies('[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nhttpx = "*"\n[tool.poetry.group.dev.dependencies]\npytest = "^8"\n');
- assert.deepEqual(poetry.found,['python fastapi -','python pytest -']);
+ assert.deepEqual(poetry.found,['python fastapi -','python httpx -','python pytest -']);
  assert.deepEqual(poetry.frameworks,['FastAPI']);
  assert.equal(poetry.warnings,undefined);
  for(const end of ['["rich", ','["rich"\nname = 1','"rich','[1, 2','['.repeat(5000)]){
@@ -173,6 +173,22 @@ test('pyproject.toml of another tool keeps its known names, and a malformed one 
   assert.ok(broken.found.includes('python httpx >=1'),end.slice(0,20));
   assert.deepEqual(broken.warnings.map((w:R)=>[w.code,w.file]),[['manifest-incomplete','pyproject.toml']]);
  }
+});
+
+test('a dependency name that only appears in a description, a keyword or a comment is not one',async()=>{
+ const {found,frameworks}=await pythonDependencies(`[project]
+name = "x"
+version = "1"
+description = "Small helpers for Django projects"
+keywords = ["flask"]
+dependencies = ["httpx"]
+# this comment names numpy and pandas
+[tool.poetry.dependencies]
+python = "^3.12"
+rich = "^13.9"
+`);
+ assert.deepEqual(found,['python httpx -','python rich -']);
+ assert.deepEqual(frameworks,[]);
 });
 
 test('Go fixture detects declared module dependency and plans build without execution',async()=>{

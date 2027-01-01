@@ -92,6 +92,25 @@ function digest(value: unknown):string { return createHash("sha256").update(cano
 function err(code:string,file:string,message:string):Issue { return {code,file,message}; }
 function validateRelative(p:unknown): p is string { return typeof p==="string" && cleanPath(p); }
 
+/**
+ * The package names that other tools keep as keys of their own dependency tables, such as
+ * `[tool.poetry.dependencies]`, `[tool.poetry.group.dev.dependencies]` or
+ * `[tool.pdm.dev-dependencies]`. `pyprojectRequirements` reads the tables of the standard, so a name
+ * here is one it did not read. Poetry's `python` key holds the interpreter version, not a package.
+ */
+function dependencyTableKeys(toml:string):string[]{
+  const names:string[]=[];
+  let inTable=false;
+  for(const raw of toml.split(/\r?\n/)){
+    const line=raw.replace(/(?:^|\s)#.*$/,"").trim();
+    if(!line)continue;
+    if(line.startsWith("[")){inTable=/\]$/.test(line)&&/(?:^|\.)(?:dev-)?dependencies\]$/.test(line);continue;}
+    const m=inTable?/^([A-Za-z0-9][A-Za-z0-9._-]{0,100})\s*=[^=]/.exec(line):null;
+    if(m&&m[1].toLowerCase()!=="python")names.push(m[1].toLowerCase());
+  }
+  return [...new Set(names)];
+}
+
 function buildCommand(argv:string[],source:string):Command {
   return {argv,source,generated:true,review_required:true};
 }
@@ -223,15 +242,10 @@ async function observation(root:string) {
         const declared=pyprojectRequirements(toml);
         for(const {name,constraint} of declared.requirements)pushPython(name,constraint);
         if(!declared.complete)warnings.push(err("manifest-incomplete","pyproject.toml","Manifest could not be read to its end; Python dependency observations may be incomplete."));
-        // Other tools, such as Poetry, keep their dependencies in tables of their own: only known names are looked for there.
+        // Other tools, such as Poetry, keep their dependencies in tables of their own. Only a key of such
+        // a table names a package: a description, a keyword or a comment that mentions one does not.
         const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
-        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name));
-        for(const name of known){
-          // Match conservative dependency tokens, not arbitrary URL/value text.
-          if(new RegExp(`(?:^|[\\s,\\[\\"'])${name}(?:[\\s,\\]'\\"<=>~!;]|$)`,"im").test(toml)){
-            pushPython(name);
-          }
-        }
+        for(const name of dependencyTableKeys(toml)) if(!read.has(name))pushPython(name);
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
       } catch (_) {diagnostics.push(err("manifest-unreadable","pyproject.toml","Manifest could not be inspected; Python planning is limited."));}
     }
