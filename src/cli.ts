@@ -72,6 +72,39 @@ function commandSuggestion(input:string):string|undefined {
   }
   return best;
 }
+interface CheckIssue { code:string; file:string; message:string; }
+interface CheckResult { ok:boolean; mode:'verify'|'lint'; issues:CheckIssue[]; warnings?:CheckIssue[]; }
+function isCheckIssue(value:unknown):value is CheckIssue {
+  return !!value&&typeof value==='object'&&typeof (value as CheckIssue).code==='string'&&typeof (value as CheckIssue).file==='string'&&typeof (value as CheckIssue).message==='string';
+}
+function isCheckResult(value:unknown):value is CheckResult {
+  if(!value||typeof value!=='object')return false;
+  const r=value as CheckResult;
+  return typeof r.ok==='boolean'&&(r.mode==='verify'||r.mode==='lint')&&Array.isArray(r.issues)&&r.issues.every(isCheckIssue)&&(r.warnings===undefined||(Array.isArray(r.warnings)&&r.warnings.every(isCheckIssue)));
+}
+function cleanTerminalText(value:string):string {
+  return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'');
+}
+export function formatCheckResult(result:CheckResult,useColor:boolean):string {
+  const paint=(code:string,text:string)=>useColor?`\x1b[${code}m${text}\x1b[0m`:text;
+  const warnings=result.warnings??[];
+  const lines:string[]=[];
+  if(result.ok){
+    const suffix=warnings.length?` (${warnings.length} ${warnings.length===1?'warning':'warnings'})`:'';
+    lines.push(`${result.mode}: ${paint('32','OK')}${suffix}`);
+  }else{
+    const issueLabel=result.issues.length===1?'issue':'issues';
+    const warnSuffix=warnings.length?`, ${warnings.length} ${warnings.length===1?'warning':'warnings'}`:'';
+    lines.push(`${result.mode}: ${paint('31','FAILED')} (${result.issues.length} ${issueLabel}${warnSuffix})`);
+    for(const issue of result.issues){
+      lines.push(`  ${paint('31',`[${cleanTerminalText(issue.code)}]`)} ${cleanTerminalText(issue.file)}: ${cleanTerminalText(issue.message)}`);
+    }
+  }
+  for(const warning of warnings){
+    lines.push(`  ${paint('33','warning')} ${paint('2',`[${cleanTerminalText(warning.code)}]`)} ${cleanTerminalText(warning.file)}: ${cleanTerminalText(warning.message)}`);
+  }
+  return lines.join('\n');
+}
 export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
  let explicitRoot:string|undefined;let json=false,quiet=false,verbose=false;const args:string[]=[];
  for(let i=0;i<argv.length;i++){const x=argv[i];if(x==='--root'){if(explicitRoot!==undefined||!argv[i+1]||argv[i+1].startsWith('--')){console.error('Specify one explicit --root directory.');return 2;}explicitRoot=argv[++i];}else if(x==='--json')json=true;else if(x==='--quiet')quiet=true;else if(x==='--verbose')verbose=true;else args.push(x);}
@@ -91,7 +124,11 @@ export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
    return 2;
   }
   const failed=!!result&&typeof result==='object'&&'ok'in result&&result.ok===false;
-  if(!quiet||failed||json)console.log(typeof result==='string'&&!json?result:JSON.stringify(result,null,verbose||!json?2:0));
+  const useColor=Boolean(process.stdout.isTTY)&&!process.env.NO_COLOR&&process.env.TERM!=='dumb';
+  if(!quiet||failed||json){
+   if(!json&&(cmd==='verify'||cmd==='lint')&&isCheckResult(result))console.log(formatCheckResult(result,useColor));
+   else console.log(typeof result==='string'&&!json?result:JSON.stringify(result,null,verbose||!json?2:0));
+  }
   return failed?1:0;
  }catch(e){const message=e instanceof Error?e.message:'Operation failed';if(json)console.error(JSON.stringify({ok:false,error:message}));else console.error(`Keel: ${message}`);return /^Usage:/.test(message)?2:1;}
 }

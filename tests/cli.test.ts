@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { formatCheckResult } from '../src/cli.ts';
 const exec=promisify(execFile);const cli=fileURLToPath(new URL('../src/cli.ts',import.meta.url));
 async function fixture(){return mkdtemp(join(tmpdir(),'keel-cli-'));}
 async function invoke(...args:string[]){try {const r=await exec(process.execPath,[cli,...args],{timeout:10000});return {code:0,stdout:r.stdout,stderr:r.stderr};}catch(e:any){return {code:e.code,stdout:e.stdout??'',stderr:e.stderr??''};}}
@@ -48,4 +49,47 @@ test('dependency records do not depend on the machine language',async()=>{
   assert.equal(JSON.parse(init.stdout).ok,true);
   const verify=await exec(process.execPath,[cli,'--root',root,'--json','verify'],{timeout:10000,env:english});
   assert.equal(JSON.parse(verify.stdout).ok,true);
+});
+test('verify and lint print readable text by default without ANSI color on non-TTY and keep --json unchanged',async()=>{
+  const root=await fixture();
+  await writeFile(join(root,'main.py'),'print("hello")\n');
+  assert.equal((await call(root,'init')).code,0);
+
+  for(const mode of ['verify','lint'] as const){
+    const okRun=await invoke('--root',root,mode);
+    assert.equal(okRun.code,0);
+    assert.equal(okRun.stdout.trim(),`${mode}: OK`);
+    assert.ok(!okRun.stdout.includes('\x1b['),'color must be off when stdout is not a TTY');
+  }
+
+  await writeFile(join(root,'added.py'),'print("new")\n');
+  const drift=await invoke('--root',root,'verify');
+  assert.equal(drift.code,1);
+  assert.match(drift.stdout,/^verify: FAILED \(\d+ issues?\)/);
+  assert.match(drift.stdout,/\[observed-drift\] \.keel\/architecture\.yaml:/);
+  assert.ok(!drift.stdout.includes('\x1b['),'color must be off when stdout is not a TTY');
+
+  const jsonDrift=await call(root,'verify');
+  assert.equal(jsonDrift.code,1);
+  const parsed=JSON.parse(jsonDrift.stdout);
+  assert.equal(parsed.ok,false);
+  assert.equal(parsed.mode,'verify');
+  assert.ok(Array.isArray(parsed.issues)&&parsed.issues.length>0);
+  assert.ok('limits' in parsed);
+});
+test('formatCheckResult gates ANSI color codes and formats warnings cleanly',()=>{
+  const okWithWarn={ok:true,mode:'lint' as const,issues:[],warnings:[{code:'w-code',file:'package.json',message:'Review warning'}]};
+  const plainOk=formatCheckResult(okWithWarn,false);
+  assert.equal(plainOk,'lint: OK (1 warning)\n  warning [w-code] package.json: Review warning');
+  assert.ok(!plainOk.includes('\x1b['));
+  const colorOk=formatCheckResult(okWithWarn,true);
+  assert.ok(colorOk.includes('\x1b[32mOK\x1b[0m'));
+  assert.ok(colorOk.includes('\x1b[33mwarning\x1b[0m'));
+
+  const failed={ok:false,mode:'verify' as const,issues:[{code:'path-missing',file:'src/gone.ts',message:'Missing\x1b[31m file'}]};
+  const plainFail=formatCheckResult(failed,false);
+  assert.equal(plainFail,'verify: FAILED (1 issue)\n  [path-missing] src/gone.ts: Missing[31m file');
+  const colorFail=formatCheckResult(failed,true);
+  assert.ok(colorFail.includes('\x1b[31mFAILED\x1b[0m'));
+  assert.ok(colorFail.includes('\x1b[31m[path-missing]\x1b[0m'));
 });
