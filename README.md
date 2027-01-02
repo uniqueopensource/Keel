@@ -90,10 +90,10 @@ No Node.js needed. From your project folder:
 
 ```sh
 docker run --rm -v "${PWD}:/workspace" uniqueoss/keel:0.1.0 init
-docker run --rm -v "${PWD}:/workspace" uniqueoss/keel:0.1.0 doctor
+docker run --rm -v "${PWD}:/workspace" uniqueoss/keel:0.1.0 verify
 ```
 
-The command is the same in Bash, zsh and PowerShell. The container runs as user 1000, so on Linux that user needs write access to the folder.
+`doctor` checks for tools inside the container instead of on your computer, so `verify` is the useful follow-up command in Docker. The command is the same in Bash, zsh and PowerShell. The container runs as user 1000, so on Linux that user needs write access to the folder.
 
 ### Use it in your terminal
 
