@@ -229,9 +229,8 @@ async function observation(root:string) {
         // Other tools, such as Poetry, keep their dependencies in tables of their own: only names declared
         // as keys of those tables are used, never text from descriptions, keywords, comments or other strings.
         const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
-        const poetry=new Set(declared.poetryNames.map(name=>name.toLowerCase()));
-        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name)&&poetry.has(name));
-        for(const name of known)pushPython(name);
+        // Poetry's "python" is the version of Python, not a package.
+        for(const name of new Set(declared.poetryNames.map(name=>name.toLowerCase())))if(name!=="python"&&!read.has(name))pushPython(name);
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
       } catch (_) {diagnostics.push(err("manifest-unreadable","pyproject.toml","Manifest could not be inspected; Python planning is limited."));}
     }

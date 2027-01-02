@@ -214,7 +214,7 @@ test('pyproject.toml of another tool keeps its known names, and a malformed one 
  const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
  assert.deepEqual(spaces.found,['python httpx -']);
  const poetry=await pythonDependencies('[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nhttpx = "*"\n[tool.poetry.group.dev.dependencies]\npytest = "^8"\n');
- assert.deepEqual(poetry.found,['python fastapi -','python pytest -']);
+ assert.deepEqual(poetry.found,['python fastapi -','python httpx -','python pytest -']);
  assert.deepEqual(poetry.frameworks,['FastAPI']);
  assert.equal(poetry.warnings,undefined);
  for(const end of ['["rich", ','["rich"\nname = 1','"rich','[1, 2','['.repeat(5000)]){
