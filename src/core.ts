@@ -100,10 +100,12 @@ function language(path:string):string|undefined {
   if(/\.[cm]?tsx?$/i.test(path))return "TypeScript";
   if(/\.[cm]?jsx?$/i.test(path))return "JavaScript";
   if(/\.go$/i.test(path))return "Go";
+  if(/\.rb$/i.test(path))return "Ruby";
+  if(/\.php$/i.test(path))return "PHP";
   return undefined;
 }
 function isEntry(path:string):boolean {
-  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
+  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|config\.ru|index\.php|artisan|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
 function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
@@ -274,6 +276,71 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
+  if(set.has("Gemfile")){
+    languages.add("Ruby"); manifests.push("Gemfile");
+    const rubyFrameworks=new Map([["rails","Rails"],["sinatra","Sinatra"],["hanami","Hanami"],["grape","Grape"]]);
+    let rubyTestTool:"rspec"|"minitest"|null=null;
+    try{
+      const gemfile=await readText(root,"Gemfile");
+      if(gemfile.length>256*1024)throw new Error("manifest too long");
+      const stripRubyComment=(line:string)=>{
+        let quote:string|null=null;
+        for(let i=0;i<line.length;i++){
+          const ch=line[i];
+          if(quote){if(ch===quote&&line[i-1]!=="\\")quote=null;continue;}
+          if(ch==='"'||ch==="'"){quote=ch;continue;}
+          if(ch==="#")return line.slice(0,i);
+        }
+        return line;
+      };
+      for(const raw of gemfile.split(/\r?\n/)){
+        const line=stripRubyComment(raw);
+        const match=/^\s*gem\s+["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?/.exec(line);
+        if(!match)continue;
+        const name=match[1];
+        const constraint=match[2];
+        if(!depName(name))continue;
+        pushDep(name,"rubygems",constraint);
+        const lower=name.toLowerCase();
+        const fw=rubyFrameworks.get(lower);
+        if(fw)frameworks.push(fw);
+        if(lower==="rspec"||lower==="rspec-rails")rubyTestTool="rspec";
+        else if(lower==="minitest"&&rubyTestTool===null)rubyTestTool="minitest";
+      }
+    }catch(_){diagnostics.push(err("manifest-unreadable","Gemfile","Manifest could not be inspected; Ruby dependency observations are incomplete."));}
+    if(!commands.install)commands.install=buildCommand(["bundle","install"],"Gemfile presence");
+    if(!commands.test){
+      if(rubyTestTool==="rspec")commands.test=buildCommand(["bundle","exec","rspec"],"Gemfile rspec declaration");
+      else if(rubyTestTool==="minitest")commands.test=buildCommand(["bundle","exec","rake","test"],"Gemfile minitest declaration");
+    }
+  }
+  if(set.has("composer.json")){
+    languages.add("PHP"); manifests.push("composer.json");
+    const phpFrameworks=new Map([["laravel/framework","Laravel"],["symfony/framework-bundle","Symfony"],["slim/slim","Slim"],["cakephp/cakephp","CakePHP"]]);
+    let phpTestTool:"pest"|"phpunit"|null=null;
+    try{
+      const composer=await readData(root,"composer.json");
+      if(!isObj(composer))throw new Error("composer.json must be an object");
+      for(const key of ["require","require-dev"]){
+        const section=asObj(composer[key]);
+        for(const name of Object.keys(section).sort()){
+          if(/^(?:php|hhvm|composer-[\w-]+|ext-[\w-]+|lib-[\w-]+)$/i.test(name))continue;
+          if(!depName(name))continue;
+          pushDep(name,"composer",section[name]);
+          const lower=name.toLowerCase();
+          const fw=phpFrameworks.get(lower);
+          if(fw)frameworks.push(fw);
+          if(lower==="pestphp/pest")phpTestTool="pest";
+          else if(lower==="phpunit/phpunit"&&phpTestTool===null)phpTestTool="phpunit";
+        }
+      }
+    }catch(_){diagnostics.push(err("manifest-invalid","composer.json","Manifest is not readable supported JSON object; PHP dependency observations are incomplete."));}
+    if(!commands.install)commands.install=buildCommand(["composer","install"],"composer.json presence");
+    if(!commands.test){
+      if(phpTestTool==="pest")commands.test=buildCommand(["vendor/bin/pest"],"composer.json pest declaration");
+      else if(phpTestTool==="phpunit")commands.test=buildCommand(["vendor/bin/phpunit"],"composer.json phpunit declaration");
+    }
+  }
   dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
   const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
@@ -413,7 +480,7 @@ function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof ob
   }
   if(Array.isArray(baseline.dependencies)){
     const before=new Set<string>(baseline.dependencies.flatMap(d=>
-      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go")
+      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go"||d.ecosystem==="rubygems"||d.ecosystem==="composer")
         ?[`${d.ecosystem}:${d.name}`]:[]));
     const after=new Set(current.dependencies.map(d=>`${d.ecosystem}:${d.name}`));
     describe("Added packages",after,before);

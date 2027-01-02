@@ -659,3 +659,76 @@ test('a context limit keeps the most important parts first and names the ones it
  // A limit narrows the context for an agent, not the shorter resume report.
  await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
 });
+
+test('Ruby fixture detects Gemfile dependencies, frameworks and only suggests test plans when declared',async()=>{
+ const withTests=await mkdtemp(join(tmpdir(),'keel-ruby-'));
+ await mkdir(join(withTests,'app'),{recursive:true});
+ await writeFile(join(withTests,'app','main.rb'),'puts "hello"\n');
+ await writeFile(join(withTests,'config.ru'),'run proc {}\n');
+ await writeFile(join(withTests,'Gemfile'),[
+  "source 'https://rubygems.org'",
+  "gem 'rails', '~> 7.1' # framework",
+  "gem 'rspec-rails', '~> 6.1'",
+  "# gem 'sinatra', '~> 4.0'",
+ ].join('\n')+'\n');
+ await core(withTests,'init');
+ let arch=await readData(withTests,'.keel/architecture.yaml') as R;
+ let run=await readData(withTests,'.keel/run.yaml') as R;
+ assert.ok(arch.project.languages.includes('Ruby'));
+ assert.deepEqual(arch.project.frameworks,['Rails']);
+ assert.ok(arch.modules.some((m:R)=>m.path==='app/main.rb'&&m.language==='Ruby'));
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['rubygems','rails','~> 7.1'],
+  ['rubygems','rspec-rails','~> 6.1'],
+ ]);
+ assert.deepEqual(run.commands.install.argv,['bundle','install']);
+ assert.deepEqual(run.commands.test.argv,['bundle','exec','rspec']);
+ assert.equal((await core(withTests,'verify')).ok,true);
+
+ const noTests=await mkdtemp(join(tmpdir(),'keel-ruby-notest-'));
+ await writeFile(join(noTests,'app.rb'),'puts "hi"\n');
+ await writeFile(join(noTests,'Gemfile'),"gem 'sinatra', '~> 4.0'\n");
+ await core(noTests,'init');
+ arch=await readData(noTests,'.keel/architecture.yaml') as R;
+ run=await readData(noTests,'.keel/run.yaml') as R;
+ assert.deepEqual(arch.project.frameworks,['Sinatra']);
+ assert.equal(run.commands.test,null);
+ assert.equal((await core(noTests,'verify')).ok,true);
+});
+
+test('PHP fixture detects composer.json dependencies, frameworks and only suggests test plans when declared',async()=>{
+ const withTests=await mkdtemp(join(tmpdir(),'keel-php-'));
+ await mkdir(join(withTests,'public'),{recursive:true});
+ await writeFile(join(withTests,'public','index.php'),'<?php echo "hello";\n');
+ await writeFile(join(withTests,'composer.json'),JSON.stringify({
+  name:'demo/app',
+  require:{php:'^8.2','ext-json':'*','laravel/framework':'^11.0'},
+  'require-dev':{'phpunit/phpunit':'^11.0'},
+ },null,2));
+ await core(withTests,'init');
+ let arch=await readData(withTests,'.keel/architecture.yaml') as R;
+ let run=await readData(withTests,'.keel/run.yaml') as R;
+ assert.ok(arch.project.languages.includes('PHP'));
+ assert.deepEqual(arch.project.frameworks,['Laravel']);
+ assert.ok(arch.modules.some((m:R)=>m.path==='public/index.php'&&m.language==='PHP'&&m.entry_point===true));
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['composer','laravel/framework','^11.0'],
+  ['composer','phpunit/phpunit','^11.0'],
+ ]);
+ assert.deepEqual(run.commands.install.argv,['composer','install']);
+ assert.deepEqual(run.commands.test.argv,['vendor/bin/phpunit']);
+ assert.equal((await core(withTests,'verify')).ok,true);
+
+ const noTests=await mkdtemp(join(tmpdir(),'keel-php-notest-'));
+ await writeFile(join(noTests,'index.php'),'<?php echo "hi";\n');
+ await writeFile(join(noTests,'composer.json'),JSON.stringify({
+  name:'demo/slim',
+  require:{'slim/slim':'^4.12'},
+ },null,2));
+ await core(noTests,'init');
+ arch=await readData(noTests,'.keel/architecture.yaml') as R;
+ run=await readData(noTests,'.keel/run.yaml') as R;
+ assert.deepEqual(arch.project.frameworks,['Slim']);
+ assert.equal(run.commands.test,null);
+ assert.equal((await core(noTests,'verify')).ok,true);
+});
