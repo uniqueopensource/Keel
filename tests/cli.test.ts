@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath,pathToFileURL } from 'node:url';
 const exec=promisify(execFile);const cli=fileURLToPath(new URL('../src/cli.ts',import.meta.url));
 async function fixture(){return mkdtemp(join(tmpdir(),'keel-cli-'));}
 async function invoke(...args:string[]){try {const r=await exec(process.execPath,[cli,...args],{timeout:10000});return {code:0,stdout:r.stdout,stderr:r.stderr};}catch(e:any){return {code:e.code,stdout:e.stdout??'',stderr:e.stderr??''};}}
@@ -48,4 +48,39 @@ test('dependency records do not depend on the machine language',async()=>{
   assert.equal(JSON.parse(init.stdout).ok,true);
   const verify=await exec(process.execPath,[cli,'--root',root,'--json','verify'],{timeout:10000,env:english});
   assert.equal(JSON.parse(verify.stdout).ok,true);
+});
+
+test('terminal init describes observed sources and next steps while JSON and quiet keep their contracts',async()=>{
+  const create=async()=>{
+    const root=await fixture();
+    await writeFile(join(root,'main.ts'),'export {};');
+    await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{express:'1.0.0'}}));
+    return root;
+  };
+  const terminal=async(root:string,...args:string[])=>{
+    const script='Object.defineProperty(process.stdout,"isTTY",{value:true}); const {main}=await import('+JSON.stringify(pathToFileURL(cli).href)+'); process.exitCode=await main(process.argv.slice(1));';
+    return exec(process.execPath,['--input-type=module','--eval',script,'--','--root',root,...args],{timeout:10000});
+  };
+  const summary=await terminal(await create(),'init');
+  assert.equal(summary.stderr,'');
+  assert.match(summary.stdout,/Languages: TypeScript/);
+  assert.match(summary.stdout,/Frameworks: Express/);
+  assert.match(summary.stdout,/Source files: 1/);
+  assert.match(summary.stdout,/keel verify/);
+  assert.match(summary.stdout,/keel doctor/);
+  const structured=await terminal(await create(),'init','--json');
+  const redirected=await invoke('--root',await create(),'init');
+  assert.deepEqual(JSON.parse(structured.stdout),JSON.parse(redirected.stdout));
+  assert.deepEqual(JSON.parse(structured.stdout).observed,{languages:['TypeScript'],frameworks:['Express'],source_count:1});
+  assert.ok(JSON.parse(structured.stdout).created.includes('.keel/architecture.yaml'));
+  assert.equal((await terminal(await create(),'init','--quiet')).stdout,'');
+  assert.deepEqual(JSON.parse((await terminal(await create(),'init','--verbose')).stdout),JSON.parse(structured.stdout));
+  const empty=await terminal(await fixture(),'init');
+  assert.match(empty.stdout,/Languages: none observed/);
+  assert.match(empty.stdout,/Frameworks: none observed/);
+  assert.match(empty.stdout,/Source files: 0/);
+  const warningRoot=await create();
+  await writeFile(join(warningRoot,'package.json'),JSON.stringify({packageManager:'unsupported@1.0.0'}));
+  const warning=await terminal(warningRoot,'init');
+  assert.match(warning.stdout,/Warning: packageManager is unsupported or malformed/);
 });

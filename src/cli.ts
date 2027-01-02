@@ -23,7 +23,7 @@ const records=new Set(['memory','eval','checkpoint','handoff','merge-memory']);
 const catalogs=new Set(['template','playbook','hub']);
 const relationships=new Set(['workspace','link','policy']);
 const HELP_BY_COMMAND:Record<string,string>={
- init:'keel init | keel init --template NAME [--yes] (explicit empty root)',
+ init:'keel init [--json] | keel init --template NAME [--yes] (explicit empty root)',
  verify:'keel verify [--json] — supported metadata and structural drift checks',
  lint:'keel lint [--json] — local document shape and references',
  update:'keel update [--keep-local] — report conflicts by default or keep all manual edits and refresh snapshots',
@@ -72,6 +72,18 @@ function commandSuggestion(input:string):string|undefined {
   }
   return best;
 }
+type InitResult={observed:{languages:string[];frameworks:string[];source_count:number};warnings?:Array<{message:string}>};
+function initSummary(result:InitResult):string {
+ const {languages,frameworks,source_count}=result.observed;
+ return [
+  'Initialized .keel/ (bounded static observations).',
+  'Languages: '+(languages.join(', ')||'none observed'),
+  'Frameworks: '+(frameworks.join(', ')||'none observed'),
+  'Source files: '+source_count,
+  ...(result.warnings??[]).map(warning=>'Warning: '+warning.message),
+  'Next: keel verify (check records) and keel doctor (check tools).'
+ ].join('\n');
+}
 export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
  let explicitRoot:string|undefined;let json=false,quiet=false,verbose=false;const args:string[]=[];
  for(let i=0;i<argv.length;i++){const x=argv[i];if(x==='--root'){if(explicitRoot!==undefined||!argv[i+1]||argv[i+1].startsWith('--')){console.error('Specify one explicit --root directory.');return 2;}explicitRoot=argv[++i];}else if(x==='--json')json=true;else if(x==='--quiet')quiet=true;else if(x==='--verbose')verbose=true;else args.push(x);}
@@ -91,7 +103,10 @@ export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
    return 2;
   }
   const failed=!!result&&typeof result==='object'&&'ok'in result&&result.ok===false;
-  if(!quiet||failed||json)console.log(typeof result==='string'&&!json?result:JSON.stringify(result,null,verbose||!json?2:0));
+  if(!quiet||failed||json){
+   const summarize=cmd==='init'&&!args.includes('--template')&&!failed&&!json&&!verbose&&process.stdout.isTTY;
+   console.log(summarize?initSummary(result as InitResult):typeof result==='string'&&!json?result:JSON.stringify(result,null,verbose||!json?2:0));
+  }
   return failed?1:0;
  }catch(e){const message=e instanceof Error?e.message:'Operation failed';if(json)console.error(JSON.stringify({ok:false,error:message}));else console.error(`Keel: ${message}`);return /^Usage:/.test(message)?2:1;}
 }
