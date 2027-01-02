@@ -141,3 +141,66 @@ test('workspace verify detects supported source-path drift across three explicit
   assert.equal(result.ok,false);
   assert.deepEqual(result.results.map((r:any)=>[r.member,r.status]),[['web','pass'],['api','fail'],['shared','pass']]);
 });
+test('ownership-required supports folder patterns with most-specific entry winning',async t=>{
+  const root=await fixture(t);
+  await writeData(root,'.keel/architecture.yaml',{schema_version:1,modules:[
+    {path:'src/billing/a.ts'},
+    {path:'src/billing/sub/b.ts'},
+    {path:'src/billing-extra/c.ts'},
+  ]});
+  await writeData(root,'rules.json',{schema_version:1,rules:[
+    {name:'owners',kind:'ownership-required',severity:'block'},
+  ]});
+  await run(root,'policy','add','rules.json');
+
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:'Billing'},
+  ]});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'fail');
+
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:'Billing'},
+    {path:'src/billing-extra/',owner:'Extra'},
+  ]},{overwrite:true});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'pass');
+
+  // Deeper unowned folder overrides parent folder owner.
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:'Billing'},
+    {path:'src/billing/sub/',owner:''},
+    {path:'src/billing-extra/',owner:'Extra'},
+  ]},{overwrite:true});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'fail');
+
+  // Exact file owner overrides unowned deeper folder.
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:'Billing'},
+    {path:'src/billing/sub/',owner:''},
+    {path:'src/billing/sub/b.ts',owner:'Lead'},
+    {path:'src/billing-extra/',owner:'Extra'},
+  ]},{overwrite:true});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'pass');
+
+  // Exact unowned file overrides owned folder.
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:'Billing'},
+    {path:'src/billing/a.ts',owner:''},
+    {path:'src/billing-extra/',owner:'Extra'},
+  ]},{overwrite:true});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'fail');
+
+  // Owned deeper folder overrides unowned parent folder.
+  await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[
+    {path:'src/billing/',owner:''},
+    {path:'src/billing/a.ts',owner:'Lead'},
+    {path:'src/billing/sub/',owner:'SubTeam'},
+    {path:'src/billing-extra/',owner:'Extra'},
+  ]},{overwrite:true});
+  assert.equal((await run(root,'policy','test','owners')).checks[0].status,'pass');
+
+  // Invalid folder patterns fail closed (unknown status).
+  for(const bad of ['/','../','src//']){
+    await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[{path:bad,owner:'Team'}]},{overwrite:true});
+    assert.equal((await run(root,'policy','test','owners')).checks[0].status,'unknown',bad);
+  }
+});

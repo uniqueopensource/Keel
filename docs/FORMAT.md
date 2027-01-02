@@ -27,7 +27,7 @@ AGENTS files contain human-readable context, not schema-governed records.
 | `.keel/config.yaml` | [config](../schemas/config.schema.json) | Keel format and adapters |
 | `.keel/conventions.yaml` | [conventions](../schemas/conventions.schema.json) | Human-authored conventions |
 | `.keel/gotchas.yaml` | [gotchas](../schemas/gotchas.schema.json) | Human-authored observations |
-| `.keel/ownership.yaml` | [ownership](../schemas/ownership.schema.json) | Relative module paths and reported owner names |
+| `.keel/ownership.yaml` | [ownership](../schemas/ownership.schema.json) | Relative module or folder paths (ending in `/`) and reported owner names |
 | `.keel/state.yaml` | [state](../schemas/state.schema.json) | User-reported current state; not an execution result |
 | `.keel/progress.yaml` | [progress](../schemas/progress.schema.json) | Task records and reported task status |
 | `.keel/template.yaml` | [template](../schemas/template.schema.json) | Starter provenance and fingerprint records |
@@ -45,6 +45,11 @@ existing format-one decision files; when that key is present it must be
 `1`. New decision records should include it. New observation fields are
 optional in the structural schema so existing documents remain readable;
 changing the observation baseline may require a reviewed metadata update.
+
+In `.keel/ownership.yaml`, a `path` ending in `/` (for example `src/billing/`)
+covers every module below that folder. When more than one entry matches a
+module, the most specific entry wins: an exact file path overrides any folder
+entry, and a deeper folder path overrides a shallower one.
 
 ## Local TypeScript path aliases
 

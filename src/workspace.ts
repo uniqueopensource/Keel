@@ -37,6 +37,20 @@ function rel(value:unknown):string {
   if(s==='.'||s==='..'||s.startsWith('/')||s.includes('\\')||s.split('/').some(p=>!p||p==='.'||p==='..')||/^[A-Za-z]:/.test(s))return die('Expected a confined repository-relative path');
   return s;
 }
+function ownershipPath(value:unknown):string {
+  const s=string(value);
+  return s.endsWith('/')?`${rel(s.slice(0,-1))}/`:rel(s);
+}
+export function matchOwnership<T extends {path:string}>(entries:T[],modulePath:string):T|undefined {
+  let best:T|undefined;
+  for(const entry of entries){
+    if(entry.path===modulePath)return entry;
+    if(entry.path.endsWith('/')&&modulePath.startsWith(entry.path)){
+      if(!best||entry.path.length>best.path.length)best=entry;
+    }
+  }
+  return best;
+}
 function isMissing(error:unknown):boolean {
   return !!error&&typeof error==='object'&&'code' in error&&error.code==='ENOENT';
 }
@@ -145,15 +159,15 @@ async function checkRule(root:string,r:Rule,files:string[]):Promise<Check>{
       const arch=schema(await readData(root,'.keel/architecture.yaml'));
       const ownership=schema(await readData(root,'.keel/ownership.yaml'));
       const modules=array(arch.modules,2000).map(v=>rel(obj(v).path));
-      const owners=new Set<string>();
+      const entries:{path:string;hasOwner:boolean}[]=[];
       for(const v of array(ownership.owners,2000)){
         const o=obj(v);
         const hasOwner=(typeof o.owner==='string'&&o.owner.trim().length>0)||(Array.isArray(o.owners)&&o.owners.some(s=>typeof s==='string'&&s.trim().length>0));
-        if(hasOwner)owners.add(rel(o.path));
+        entries.push({path:ownershipPath(o.path),hasOwner});
       }
       if(!modules.length)return outcome(r,'unknown','No modules declared; ownership coverage unknown');
-      const missing=modules.filter(m=>!owners.has(m)).length;
-      return outcome(r,missing?'fail':'pass',missing?`${missing} declared module(s) lack exact path ownership`:'Every declared module has an ownership entry');
+      const missing=modules.filter(m=>matchOwnership(entries,m)?.hasOwner!==true).length;
+      return outcome(r,missing?'fail':'pass',missing?`${missing} declared module(s) lack path ownership`:'Every declared module has an ownership entry');
     }
     // This check deliberately has no repository-wide scanning or secret extraction.
     // It recognizes only a synthetic test marker in files explicitly selected by the operator.

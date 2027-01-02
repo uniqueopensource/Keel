@@ -91,6 +91,9 @@ function eq(a:unknown,b:unknown):boolean { return canonical(a)===canonical(b); }
 function digest(value: unknown):string { return createHash("sha256").update(canonical(value)).digest("hex"); }
 function err(code:string,file:string,message:string):Issue { return {code,file,message}; }
 function validateRelative(p:unknown): p is string { return typeof p==="string" && cleanPath(p); }
+function validateOwnershipPath(p:unknown): p is string {
+  return typeof p==="string" && (p.endsWith("/") ? cleanPath(p.slice(0,-1)) : cleanPath(p));
+}
 
 function buildCommand(argv:string[],source:string):Command {
   return {argv,source,generated:true,review_required:true};
@@ -364,7 +367,7 @@ function validateDocument(name:string,value:unknown):Issue[]{
     case "config": if(object.format!=="json-compatible-yaml"||!strList(object.adapters))issues.push(err("schema",file,"Unsupported format/adapters."));break;
     case "conventions":for(const k of ["naming","patterns","folders","notes"])arr(k);break;
     case "gotchas":arr("gotchas");break;
-    case "ownership":arr("owners");if(Array.isArray(object.owners))for(const o of object.owners)if(!isObj(o)||!validateRelative(o.path)||typeof o.owner!=="string"||!o.owner.trim())issues.push(err("schema",file,"Owner entry must contain a safe relative path and non-empty owner."));break;
+    case "ownership":arr("owners");if(Array.isArray(object.owners))for(const o of object.owners)if(!isObj(o)||!validateOwnershipPath(o.path)||typeof o.owner!=="string"||!o.owner.trim())issues.push(err("schema",file,"Owner entry must contain a safe relative path and non-empty owner."));break;
     case "state": if(typeof object.status!=="string"||typeof object.summary!=="string")issues.push(err("schema",file,"State status and summary are required."));for(const k of ["built","pending","blocked"])arr(k);break;
     case "progress":arr("tasks");if(Array.isArray(object.tasks))for(const task of object.tasks)if(!isObj(task)||typeof task.id!=="string"||typeof task.title!=="string"||!["todo","doing","done","blocked"].includes(String(task.status)))issues.push(err("schema",file,"Task requires id, title and status."));break;
     case "template":if(object.template!==null&&typeof object.template!=="string")issues.push(err("schema",file,"template must be null or a string."));if(object.version!==null&&typeof object.version!=="string")issues.push(err("schema",file,"version must be null or string."));arr("overrides");break;
@@ -427,7 +430,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
   const warnings:Issue[]=[];
   const paths:(string|undefined)[]=[];
   for(const module of Array.isArray(docs.architecture?.modules)?docs.architecture.modules:[])if(isObj(module))paths.push(validateRelative(module.path)?module.path:undefined);
-  for(const owner of Array.isArray(docs.ownership?.owners)?docs.ownership.owners:[])if(isObj(owner))paths.push(validateRelative(owner.path)?owner.path:undefined);
+  for(const owner of Array.isArray(docs.ownership?.owners)?docs.ownership.owners:[])if(isObj(owner))paths.push(validateOwnershipPath(owner.path)?(owner.path.endsWith("/")?owner.path.slice(0,-1):owner.path):undefined);
   const knownModules=new Set(Array.isArray(docs.architecture?.modules)?docs.architecture.modules.filter(isObj).map(m=>m.path):[]);
   if(Array.isArray(docs.run?.env_observations))for(const reference of docs.run.env_observations){if(isObj(reference)&&(!validateRelative(reference.path)||!knownModules.has(reference.path)))issues.push(err("path-missing",doc("run"),"Environment-name observation does not refer to a known module."));}
   for(const path of sorted(paths.filter((x):x is string=>!!x))){
