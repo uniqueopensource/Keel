@@ -110,25 +110,25 @@ function tokenize(text:string,language:Language,jsx=false):Token[]|null {
   }
   return open.length?null:tokens;
 }
-function normalizedCandidate(from:string,raw:string):string|null{
-  if(!/^\.\.?\/[A-Za-z0-9_.@/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
-  const p=posix.normalize(posix.join(posix.dirname(from),raw));
-  return p==='..'||p.startsWith('../')||p.startsWith('/')||sensitivePath(p)?null:p;
-}
-function resolveJS(from:string,raw:string,files:Set<string>):string|null {
-  const p=normalizedCandidate(from,raw);if(!p)return null;
+const jsExtensions=['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'];
+function resolveJS(from:string,raw:string,files:Set<string>,inventory:Set<string>):string|null {
+  if(!/^\.\.?(?:\/[A-Za-z0-9_.@()[\]/-]{0,180})?$/.test(raw)||raw.includes('//'))return null;
+  // A trailing slash, "." or ".." names a directory, even if a sibling file has the same name.
+  const directoryOnly=raw.endsWith('/')||/(?:^|\/)\.\.?$/.test(raw);
+  const p=posix.join(posix.dirname(from),raw,directoryOnly?'index':'');
+  if(p==='..'||p.startsWith('../')||p.startsWith('/')||sensitivePath(p))return null;
+  // Only a literal target can shadow a module. A directory's inferred index is never literal.
+  if(!directoryOnly&&inventory.has(p))return files.has(p)?p:'';
   const ext=posix.extname(p);
-  if(ext){
-    // Explicit emitted-JavaScript imports may refer to TypeScript sources.
-    // Prefer a real file; otherwise follow only a unique compatible source.
-    if(files.has(p))return p;
-    const alternatives=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
-    const matches=alternatives.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
-    // Match the same ambiguity sentinel used for extensionless alias targets.
+  if(jsExtensions.includes(ext.toLowerCase())){
+    // Explicit emitted-JavaScript imports may refer to a unique TypeScript source.
+    const sources=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
+    const matches=sources.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
     return matches.length===1?matches[0]:matches.length?'':null;
   }
-  const candidates=[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
-  // An empty path stands for several possible files.
+  const bases=directoryOnly?[p]:[p,p+'/index'];
+  const candidates=bases.flatMap(base=>jsExtensions.map(e=>base+e));
+  // Ambiguous matches also stop alias fallback without recording an edge.
   const matches=candidates.filter(v=>files.has(v));return matches.length===1?matches[0]:matches.length?'':null;
 }
 function resolvePython(from:string,imported:string,files:Set<string>):string|null {
@@ -314,7 +314,8 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
   const jsFiles=new Set([...fileByLanguage('JavaScript'),...fileByLanguage('TypeScript')]);
   const pythonFiles=fileByLanguage('Python'),goFiles=fileByLanguage('Go');
   let inspected=0,skipped=leftOutByName,totalBytes=0,attempted=0;
-  const aliases=tsconfigAliases(new Set(inventory),async path=>{
+  const allFiles=new Set(inventory);
+  const aliases=tsconfigAliases(allFiles,async path=>{
     try{
       const text=await readText(root,path),bytes=Buffer.byteLength(text);
       if(bytes>SOURCE_BOUNDS.bytesPerFile||totalBytes+bytes>SOURCE_BOUNDS.totalBytes)return null;
@@ -323,9 +324,9 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
   });
   const resolveImport=async(from:string,raw:string)=>{
     const alias=await aliases(from,raw);
-    if(!alias)return resolveJS(from,raw,jsFiles);
+    if(!alias)return resolveJS(from,raw,jsFiles,allFiles);
     for(const target of alias.targets){
-      const found=resolveJS(posix.join(alias.base,'_'),'./'+target,jsFiles);
+      const found=resolveJS(posix.join(alias.base,'_'),'./'+target,jsFiles,allFiles);
       if(found!==null)return found;
     }
     return null;
