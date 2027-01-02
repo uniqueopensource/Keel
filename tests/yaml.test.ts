@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseKeelData, parseStrictJson } from '../src/yaml.ts';
+import * as yaml from '../src/yaml.ts';
 
 test('strict JSON supports nested ordinary data and no prototype mutation', () => {
   const doc = { config: { schema_version: 1, enabled: true, refs: ['a', 'b', null] }, count: 0.25 };
@@ -66,4 +67,33 @@ test('JSON-only mode never accepts YAML-shaped manifests or relaxed flow syntax'
     assert.throws(() => parseKeelData(doc,{jsonOnly:true}));
   }
   assert.deepEqual(parseStrictJson('{"a":[1,"two"]}'),{a:[1,'two']});
+});
+
+test('unsupported block YAML reports its original physical line without echoing values', () => {
+  const cases: Array<[string,number]> = [
+    ['# note\r\n\r\na: &fictional-anchor\r\n',3],
+    ['a: true\n# note\n  bad: false\n',3],
+    ['a: 1\n\na: 2\n',3],
+    ['tasks:\n  - id: first\n    # note\n    id: second\n',4],
+    ['a: [one, "fictional-unfinished]\n',1],
+    ['a: 1\n# note\n\tkey: x\n',3],
+    ['a: true\n# note\n---\n',3],
+    ['a: {"nested": }\n',1],
+    ['\n{\n  "a": 1,\n  "a": 2\n}\n',4],
+    ['\n[\n  1,\n  &fictional-anchor\n]\n',4],
+  ];
+  for(const [source,line] of cases) assert.throws(()=>parseKeelData(source),e=>
+    e instanceof Error && new RegExp(`line ${line}\\b`).test(e.message)
+      && !e.message.includes('fictional'),`expected physical line ${line}`);
+});
+
+test('comment metadata comes only from recognized block comments, not hashes inside scalar data', () => {
+  const source=`name: "quoted # text"\r\nurl: https://example.invalid/path#fragment\r\nkey: 'Don''t # remove' # comment\r\n`;
+  assert.deepEqual(yaml.parseKeelDataWithComments(source),{
+    value:{name:'quoted # text',url:'https://example.invalid/path#fragment',key:"Don't # remove"},firstCommentLine:3
+  });
+  assert.equal(yaml.parseKeelDataWithComments('\n# note\nkey: example').firstCommentLine,2);
+  assert.equal(yaml.parseKeelDataWithComments('key: "literal # text"\nurl: https://example.invalid/path#fragment').firstCommentLine,undefined);
+  assert.equal(yaml.parseKeelDataWithComments('{"name":"literal # text"}').firstCommentLine,undefined);
+  assert.throws(()=>yaml.parseKeelDataWithComments('# note\nname: value',{jsonOnly:true}));
 });

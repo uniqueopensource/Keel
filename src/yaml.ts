@@ -12,9 +12,26 @@ const MAX_KEY = 256;
 const RESERVED = new Set(['__proto__', 'prototype', 'constructor', '<<']);
 const NUMBER = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
 
-function invalid(reason: string): never {
-  // Error messages never include document content.
-  throw new Error('Invalid Keel YAML/JSON: ' + reason);
+// Only parser-generated reasons and physical line numbers may be shown to users.
+export class KeelDataError extends Error {
+  readonly reason: string;
+  readonly line?: number;
+  constructor(reason: string, line?: number) {
+    super('Invalid Keel YAML/JSON: ' + reason + (line === undefined ? '' : ` (line ${line})`));
+    this.reason = reason;
+    this.line = line;
+  }
+}
+function invalid(reason: string): never { throw new KeelDataError(reason); }
+function atLine(error: unknown, line: number): never {
+  if (error instanceof KeelDataError && error.line === undefined)
+    throw new KeelDataError(error.reason, line);
+  throw error;
+}
+function lineAt(text: string, offset: number): number {
+  let line = 1;
+  for (let i = 0; i < Math.min(offset, text.length); i++) if (text[i] === '\n') line++;
+  return line;
 }
 class Budget {
   nodes = 0;
@@ -123,7 +140,7 @@ class JsonReader {
     return v;
   }
 }
-type Line = { indent: number; text: string };
+type Line = { indent: number; text: string; number: number };
 function startsQuoted(text: string, i: number): boolean {
   // Quotes can open at the start of a plain token or after a flow delimiter.
   // Ordinary apostrophes inside plain tokens are data, not quote introducers.
@@ -132,7 +149,7 @@ function startsQuoted(text: string, i: number): boolean {
   while (j >= 0 && text[j] === ' ') j--;
   return j < 0 || /[:\-[{,]/.test(text[j]);
 }
-function stripComment(text: string): string {
+function stripComment(text: string): { text: string; comment: boolean } {
   let quote = '';
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -147,10 +164,10 @@ function stripComment(text: string): string {
       continue;
     }
     if ((c === '"' || c === "'") && startsQuoted(text, i)) quote = c;
-    else if (c === '#' && (i === 0 || text[i - 1] === ' ')) return text.slice(0, i).trimEnd();
+    else if (c === '#' && (i === 0 || text[i - 1] === ' ')) return { text: text.slice(0, i).trimEnd(), comment: true };
   }
   if (quote) invalid('unterminated quoted string');
-  return text.trimEnd();
+  return { text: text.trimEnd(), comment: false };
 }
 function separator(text: string): number {
   let quote = '';
@@ -198,15 +215,19 @@ function plainValue(token: string): unknown {
   if (NUMBER.test(token)) return numberValue(token);
   return token; // Dates, yes/no, on/off, octal and other YAML-specific forms stay strings.
 }
-function flowSequence(token: string, depth: number, budget: Budget): unknown[] {
+function flowSequence(token: string, depth: number, budget: Budget, rootLine?: number): unknown[] {
   const prior = budget.nodes;
-  try { return new JsonReader(token, budget).parse(depth) as unknown[]; }
+  const reader = new JsonReader(token, budget);
+  try { return reader.parse(depth) as unknown[]; }
   catch {
     budget.nodes = prior;
     // Useful common flat YAML lists, e.g. [web, api]. A failed strict JSON
     // array cannot become a nested YAML structure or malformed object.
-    if (!token.startsWith('[') || !token.endsWith(']') || /[\x00-\x1f\x7f]/.test(token))
+    if (!token.startsWith('[') || !token.endsWith(']') || /[\x00-\x1f\x7f]/.test(token)) {
+      if (rootLine !== undefined && token.includes('\n'))
+        atLine(new KeelDataError('flow sequences must be strict JSON or flat YAML scalars'), rootLine + lineAt(token, reader.i) - 1);
       invalid('flow sequences must be strict JSON or flat YAML scalars');
+    }
     const body = token.slice(1, -1);
     const list: unknown[] = [];
     budget.count(depth);
@@ -250,13 +271,15 @@ function scalar(token: string, depth: number, budget: Budget): unknown {
 const isSequence = (text: string) => text === '-' || text.startsWith('- ');
 class BlockReader {
   i = 0;
+  private currentLine = 1;
   readonly lines: Line[];
   readonly budget = new Budget();
   constructor(lines: Line[]) { this.lines = lines; }
   next(): Line | undefined { return this.lines[this.i]; }
   block(indent: number, depth: number, stopAtSameIndentNonSequence = false): unknown {
-    if (depth > MAX_DEPTH) invalid('nesting limit exceeded');
     const first = this.next();
+    if (first) this.currentLine = first.number;
+    if (depth > MAX_DEPTH) invalid('nesting limit exceeded');
     if (!first || first.indent !== indent) invalid('invalid indentation');
     if (isSequence(first.text)) return this.sequence(indent, depth, stopAtSameIndentNonSequence);
     if (separator(first.text) >= 0 && !/^[\[{]/.test(first.text)) return this.mapping(indent, depth);
@@ -271,6 +294,7 @@ class BlockReader {
     return this.block(next.indent, depth, sameIndentSeq);
   }
   entry(obj: Obj, line: Line, depth: number): void {
+    this.currentLine = line.number;
     const sep = separator(line.text);
     if (sep <= 0 || isSequence(line.text)) invalid('expected mapping entry');
     const key = mapKey(line.text.slice(0, sep).trimEnd());
@@ -286,6 +310,7 @@ class BlockReader {
     for (;;) {
       const line = this.next();
       if (!line || line.indent < indent) return obj;
+      this.currentLine = line.number;
       if (line.indent !== indent || isSequence(line.text)) invalid('unexpected indentation or mixed collection');
       if (++count > MAX_ITEMS) invalid('mapping size limit exceeded');
       this.i++;
@@ -298,6 +323,7 @@ class BlockReader {
     for (;;) {
       const line = this.next();
       if (!line || line.indent < indent || (stopAtSameIndentNonSequence && line.indent === indent && !isSequence(line.text))) return list;
+      this.currentLine = line.number;
       if (line.indent !== indent || !isSequence(line.text)) invalid('unexpected indentation or mixed collection');
       if (list.length >= MAX_ITEMS) invalid('sequence size limit exceeded');
       this.i++;
@@ -307,16 +333,22 @@ class BlockReader {
         // Compact mapping syntax: "- id: first", with continuations aligned
         // with the first key (the actual indentation after the sequence dash).
         const keyIndent = indent + line.text.length - value.length;
-        list.push(this.mapping(keyIndent, depth + 1, { indent: keyIndent, text: value }));
+        list.push(this.mapping(keyIndent, depth + 1, { indent: keyIndent, text: value, number: line.number }));
       } else list.push(scalar(value, depth + 1, this.budget));
     }
   }
   parse(): unknown {
-    if (!this.lines.length) invalid('empty document');
-    if (this.lines[0].indent !== 0) invalid('root must start at column 1');
-    const output = this.block(0, 0);
-    if (this.i !== this.lines.length) invalid('trailing content');
-    return output;
+    try {
+      if (!this.lines.length) invalid('empty document');
+      this.currentLine = this.lines[0].number;
+      if (this.lines[0].indent !== 0) invalid('root must start at column 1');
+      const output = this.block(0, 0);
+      if (this.i !== this.lines.length) {
+        this.currentLine = this.lines[this.i].number;
+        invalid('trailing content');
+      }
+      return output;
+    } catch (error) { atLine(error, this.currentLine); }
   }
 }
 
@@ -325,13 +357,21 @@ class BlockReader {
  * mappings/sequences are accepted. Flow collections use strict JSON, with an additional flat YAML scalar-list
  * form (e.g. [web, api]); quoted strings support JSON double quotes and YAML single quotes.
  */
+function parseJsonWithLine(input: string): unknown {
+  const reader = new JsonReader(input, new Budget());
+  try { return reader.parse(); }
+  catch (error) { atLine(error, lineAt(input, reader.i)); }
+}
 export function parseStrictJson(input: string): unknown {
   if (typeof input !== 'string' || Buffer.byteLength(input, 'utf8') > MAX_BYTES)
     invalid('document size limit exceeded');
-  return new JsonReader(input, new Budget()).parse();
+  return parseJsonWithLine(input);
 }
 export function parseKeelData(input: string, options: { jsonOnly?: boolean } = {}): unknown {
-  if (options.jsonOnly) return parseStrictJson(input);
+  return parseKeelDataWithComments(input, options).value;
+}
+export function parseKeelDataWithComments(input: string, options: { jsonOnly?: boolean } = {}): { value: unknown; firstCommentLine?: number } {
+  if (options.jsonOnly) return { value: parseStrictJson(input) };
   if (typeof input !== 'string' || Buffer.byteLength(input, 'utf8') > MAX_BYTES)
     invalid('document size limit exceeded');
   // Strict JSON is handled independently so formatted JSON remains compatible.
@@ -339,22 +379,31 @@ export function parseKeelData(input: string, options: { jsonOnly?: boolean } = {
   if (!trimmed) invalid('empty document');
   if (trimmed.startsWith('{')) {
     // Do not retry malformed mappings as YAML.
-    return new JsonReader(input, new Budget()).parse();
+    return { value: parseJsonWithLine(input) };
   }
-  if (trimmed.startsWith('[')) return flowSequence(trimmed, 0, new Budget());
-  if (/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/.test(input))
-    invalid('tabs or control characters are not allowed in block YAML');
+  if (trimmed.startsWith('[')) {
+    const line = lineAt(input, input.length - input.trimStart().length);
+    try { return { value: flowSequence(trimmed, 0, new Budget(), line) }; }
+    catch (error) { atLine(error, line); }
+  }
+  const control = /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/.exec(input);
+  if (control) atLine(new KeelDataError('tabs or control characters are not allowed in block YAML'), lineAt(input, control.index));
   const rawLines = input.split(/\r?\n/);
   if (rawLines.length > MAX_LINES) invalid('line count limit exceeded');
   const lines: Line[] = [];
-  for (const raw of rawLines) {
-    const indent = /^ */.exec(raw)![0].length;
-    if (indent > 256) invalid('indentation limit exceeded');
-    const text = stripComment(raw.slice(indent));
-    if (!text) continue;
-    if (/^(?:---|\.\.\.)(?:$| )|^%/.test(text))
-      invalid('multiple documents or directives are unsupported');
-    lines.push({ indent, text });
+  let firstCommentLine: number | undefined;
+  for (let i = 0; i < rawLines.length; i++) {
+    const raw = rawLines[i], number = i + 1;
+    try {
+      const indent = /^ */.exec(raw)![0].length;
+      if (indent > 256) invalid('indentation limit exceeded');
+      const { text, comment } = stripComment(raw.slice(indent));
+      if (comment && firstCommentLine === undefined) firstCommentLine = number;
+      if (!text) continue;
+      if (/^(?:---|\.\.\.)(?:$| )|^%/.test(text))
+        invalid('multiple documents or directives are unsupported');
+      lines.push({ indent, text, number });
+    } catch (error) { atLine(error, number); }
   }
-  return new BlockReader(lines).parse();
+  return { value: new BlockReader(lines).parse(), firstCommentLine };
 }
