@@ -588,6 +588,28 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
  }
 });
 
+test('query matches keywords on word boundaries and recognizes Next.js',async()=>{
+ const root=await nodeFixture();await core(root,'init');
+ const conv=await core(root,'query','What are the latest conventions?');
+ assert.equal(conv.ok,true);
+ assert.equal(conv.source_file,'.keel/conventions.yaml');
+ const gotcha=await core(root,'query','Any important gotchas?');
+ assert.equal(gotcha.ok,true);
+ assert.equal(gotcha.source_file,'.keel/gotchas.yaml');
+ assert.equal(gotcha.field,'gotchas');
+ const nextJs=await core(root,'query','Is this a Next.js project? Which framework?');
+ assert.equal(nextJs.ok,true);
+ assert.equal(nextJs.source_file,'.keel/architecture.yaml');
+ assert.equal(nextJs.field,'project');
+ for(const [question,source] of [['How is this deployed?','run'],['How are dependencies installed?','run'],['What runs in CI?','run'],['Which environments are used?','run'],['Which modules are imported by main?','architecture'],['What should I deprecate?','gotchas']]){
+  assert.equal((await core(root,'query',question)).source_file,`.keel/${source}.yaml`,question);
+ }
+ const nextTask=await core(root,'query','What is next?');
+ assert.equal(nextTask.ok,true);
+ assert.equal(nextTask.source_file,'.keel/progress.yaml');
+ assert.equal(nextTask.field,'tasks');
+});
+
 test('resume and context show accepted notes up to 4000 chars and still omit longer or secret-like text',async()=>{
  const root=await nodeFixture();await core(root,'init');
  const longNote='handoff detail '.repeat(170).trim();
