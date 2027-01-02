@@ -3,7 +3,7 @@ import { access,stat } from 'node:fs/promises';
 import { delimiter,isAbsolute,join } from 'node:path';
 // Only ordinary fixed executable names. No project-supplied arguments, execution,
 // directory enumeration, absolute-path outputs or arbitrary environment lookups.
-const ALLOWED=new Set(['node','npm','npx','pnpm','yarn','python','python3','pip','pip3','go','git','cargo','rustc']);
+const ALLOWED=new Set(['node','npm','npx','bun','pnpm','yarn','python','python3','pip','pip3','go','git','cargo','rustc']);
 export async function checkToolNames(names:string[],pathValue=process.env.PATH??''):Promise<{tool:string,status:'present'|'not-found'|'not-checked'}[]>{
  const dirs=pathValue.split(delimiter).filter(p=>p.length<=4096&&isAbsolute(p)&&!p.startsWith('\\\\')&&!p.startsWith('//')).slice(0,128);
  const windows=process.platform==='win32';

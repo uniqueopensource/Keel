@@ -79,6 +79,9 @@
           },
           "constraint": {
             "type": "string"
+          },
+          "indirect": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -194,6 +197,9 @@
                   },
                   "constraint": {
                     "type": "string"
+                  },
+                  "indirect": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

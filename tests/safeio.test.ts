@@ -11,6 +11,15 @@ test('symlinks are not traversed or replaced',async()=>{const d=await fixture();
 test('reject prototype-like keys and strict-JSON violations while reading bounded YAML',async()=>{const d=await fixture();await writeText(d,'supported.yaml','status: done');assert.deepEqual(await readData(d,'supported.yaml'),{status:'done'});await writeText(d,'malformed.json','status: done');await assert.rejects(readData(d,'malformed.json'));await writeText(d,'malformed.yaml','status: &x done');await assert.rejects(readData(d,'malformed.yaml'));await writeText(d,'bad.yaml','{"__proto__":{"a":1}}');await assert.rejects(readData(d,'bad.yaml'));await assert.rejects(writeText(d,'oversized.txt','x'.repeat(1024*1024+1)));});
 test('enumeration ignores credentials and node_modules',async()=>{const d=await fixture();await mkdir(join(d,'node_modules'));await writeFile(join(d,'node_modules','package.json'),'{}');await writeFile(join(d,'.env'),'SYNTHETIC_VALUE');await writeFile(join(d,'main.py'),'print(1)');assert.deepEqual(await listFiles(d,'.'),['main.py']);});
 
+test('enumeration reports bounded files and counts every visited entry before filtering',async()=>{
+ const d=await fixture();await writeFile(join(d,'a'),'');await writeFile(join(d,'b'),'');
+ assert.deepEqual(await listFiles(d,'.',2),['a','b']);
+ await assert.rejects(listFiles(d,'.',1),/1 files?.*smaller directory/i);
+ // Individually skipped entries still consume the traversal budget (ten per allowed file).
+ for(let i=0;i<9;i++)await mkdir(join(d,`ignored-${i}`));
+ await assert.rejects(listFiles(d,'.',1,()=>true),/10 entr(?:y|ies).*smaller directory/i);
+});
+
 test('refuse hardlinked files for reads and overwrite',async()=>{const d=await fixture();const other=await fixture();await writeFile(join(other,'synthetic.txt'),'fictional');await link(join(other,'synthetic.txt'),join(d,'alias.txt'));await assert.rejects(readText(d,'alias.txt'));await assert.rejects(writeText(d,'alias.txt','change',{overwrite:true}));});
 
 test('writer rejects unsafe integers, reserved keys and excessive record nodes before any filesystem effects',async()=>{

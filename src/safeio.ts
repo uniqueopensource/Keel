@@ -108,7 +108,7 @@ function parseDataForPath(rel:string,raw:string):unknown {
 export async function readData(root:string,rel:string):Promise<unknown>{
  return parseDataForPath(rel,await readText(root,rel));
 }
-export async function writeData(root:string,rel:string,data:unknown,options:{overwrite?:boolean}={}):Promise<void>{
+export function serializeData(rel:string,data:unknown):string {
  validate(data);
  const raw=JSON.stringify(data,null,2)+'\n';
  // Preflight the actual serialized bytes through the same parser and
@@ -116,10 +116,39 @@ export async function writeData(root:string,rel:string,data:unknown,options:{ove
  // This keeps numeric, depth, key, node, root-type, and byte limits aligned
  // even when the restricted YAML and JSON formats differ.
  parseDataForPath(rel,raw);
- await writeText(root,rel,raw,options);
+ return raw;
 }
-export async function listFiles(root:string,rel:string,limit=2000):Promise<string[]>{
- if(!Number.isSafeInteger(limit)||limit<1||limit>20000)throw fault('Invalid file limit');const start=await safePath(root,rel);const rootDir=await base(root);const results:string[]=[];let count=0;
- async function walk(dir:string,depth:number):Promise<void>{if(depth>MAX_DEPTH)throw fault('Directory nested too deeply');const st=await lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())throw fault('Directory not safe');const entries=await readdir(dir,{withFileTypes:true});entries.sort((a,b)=>a.name.localeCompare(b.name,'en'));for(const ent of entries){if(++count>limit*10)throw fault('Directory enumeration limit exceeded');if(blocked(ent.name)||ent.name.startsWith('.')&&ent.name!=='.keel'||ent.isSymbolicLink())continue;const full=resolve(dir,ent.name);const r=relative(rootDir,full).split(sep).join('/');try{parts(r);}catch{continue;}if(ent.isDirectory())await walk(full,depth+1);else if(ent.isFile()){if(results.length>=limit)throw fault('File enumeration limit exceeded');results.push(r);}}}
+export async function writeData(root:string,rel:string,data:unknown,options:{overwrite?:boolean}={}):Promise<void>{
+ await writeText(root,rel,serializeData(rel,data),options);
+}
+// Only these path-free messages are safe to surface in an observation diagnostic.
+export class EnumerationLimitError extends Error {
+ constructor(limit:number,kind:'files'|'entries'){
+  const unit=kind==='files'&&limit===1?'file':kind;
+  super(`${kind==='files'?'File':'Directory'} enumeration limit exceeded (${limit} ${unit}); select a smaller directory.`);
+ }
+}
+export async function listFiles(root:string,rel:string,limit=2000,exclude?:(path:string,directory:boolean)=>boolean):Promise<string[]>{
+ if(!Number.isSafeInteger(limit)||limit<1||limit>20000)throw fault('Invalid file limit');
+ const start=await safePath(root,rel),rootDir=await base(root),results:string[]=[];
+ const entryLimit=limit*10;let count=0;
+ async function walk(dir:string,depth:number):Promise<void>{
+  if(depth>MAX_DEPTH)throw fault('Directory nested too deeply');
+  const st=await lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())throw fault('Directory not safe');
+  const entries=await readdir(dir,{withFileTypes:true});
+  entries.sort((a,b)=>a.name.localeCompare(b.name,'en'));
+  for(const ent of entries){
+   if(++count>entryLimit)throw new EnumerationLimitError(entryLimit,'entries');
+   if(blocked(ent.name)||ent.name.startsWith('.')&&ent.name!=='.keel'||ent.isSymbolicLink())continue;
+   const full=resolve(dir,ent.name),r=relative(rootDir,full).split(sep).join('/');
+   try{parts(r);}catch{continue;}
+   if(exclude?.(r,ent.isDirectory()))continue;
+   if(ent.isDirectory())await walk(full,depth+1);
+   else if(ent.isFile()){
+    if(results.length>=limit)throw new EnumerationLimitError(limit,'files');
+    results.push(r);
+   }
+  }
+ }
  await walk(start,0);return results;
 }

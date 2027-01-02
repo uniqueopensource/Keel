@@ -47,7 +47,7 @@ test('Draft 2020-12 standards validator accepts generated/examples and rejects i
   await mkdir(join(fixtureRoot,'src'));
   await writeFile(join(fixtureRoot,'src','index.js'),"import { value } from './helper.js';\nexport const port = process.env.APP_PORT;\nexport { value };\n");
   await writeFile(join(fixtureRoot,'src','helper.js'),'export const value = 1;\n');
-  await writeFile(join(fixtureRoot,'go.mod'),'module example.invalid/project\n');
+  await writeFile(join(fixtureRoot,'go.mod'),'module example.invalid/project\nrequire example.invalid/dependency v1.2.3 // indirect\n');
   await writeFile(join(fixtureRoot,'main.go'),'package main\nimport _ "example.invalid/project/lib"\nfunc main() {}\n');
   await mkdir(join(fixtureRoot,'lib'));
   for(const name of ['a.go','b.go','a_test.go'])await writeFile(join(fixtureRoot,'lib',name),'package lib\n');
@@ -91,6 +91,8 @@ test('Draft 2020-12 standards validator accepts generated/examples and rejects i
   const invalid: {name:string,value:unknown}[]=entries.map(({schema})=>({name:schema.replace('.schema.json',''),value:{}}));
   invalid.push(
     {name:'architecture',value:{...arch,relationships:[{from:'../escape',to:'src/helper.js',kind:'local-import',generated:true}]}},
+    {name:'architecture',value:{...arch,dependencies:[{name:'sample',ecosystem:'go',indirect:'true'}]}},
+    {name:'architecture',value:{...arch,generation:{snapshot:{...(arch.generation as any).snapshot,dependencies:[{name:'sample',ecosystem:'go',indirect:'true'}]}}}},
     {name:'run',value:{...run,env_observations:[{name:'A',path:'../escape',generated:true}]}},
     {name:'memory',value:{...mem,agent:undefined}}, {name:'memory',value:{...mem,id:'../escape'}},
     {name:'eval',value:{...evalRecord,verified:true}}, {name:'eval',value:{...evalRecord,result:'invented'}},

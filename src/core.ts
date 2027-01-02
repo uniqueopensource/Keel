@@ -1,7 +1,7 @@
 import { checkToolNames } from './doctor.ts';
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { readData, writeData, readText, writeText, safePath, listFiles } from "./safeio.ts";
+import { readData, writeData, readText, writeText, safePath, listFiles, serializeData, EnumerationLimitError } from "./safeio.ts";
 import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
 import { pyprojectRequirements, requirement } from "./pyproject.ts";
@@ -11,7 +11,7 @@ type Issue = {code: string; file: string; message: string};
 type Command = { argv: string[]; source: string; generated: true; review_required: true };
 type Commands = Record<string, Command | null>;
 type Module = { path: string; language: string; entry_point: boolean; generated: true };
-type Dependency = { name: string; ecosystem: string; generated: true; constraint?:string };
+type Dependency = { name: string; ecosystem: string; generated: true; constraint?:string; indirect?:boolean };
 
 const VERSION = 1;
 const MAX_FILES = 2000;
@@ -105,10 +105,11 @@ function language(path:string):string|undefined {
 function isEntry(path:string):boolean {
   return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
-function isIgnoredPath(p:string):boolean {
+function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
   return chunks.some(x=>x.startsWith(".") || ["node_modules","vendor","dist","build","coverage","__pycache__","venv","env","secrets","credentials"].includes(x.toLowerCase()))
-    || /(?:\.env(?:\.|$)|\.(?:pem|pfx|key|crt|p12|ovpn)$)/i.test(p)
+    // A file suffix alone does not exclude a directory's contents (e.g. docs.crt/main.go).
+    || /(?:\.env(?:\.|$)|\.(?:pem|pfx|key|crt|p12|ovpn)$)/i.test(directory?p+'/':p)
     || chunks.some(x=>/(?:^|[._-])(?:credentials?|secrets?|passwords?|priv(?:ate)?[_-]?keys?|tokens?|api[_-]?keys?)(?:[._-]|$)/i.test(x));
 }
 
@@ -121,13 +122,13 @@ async function pathExists(root:string,rel:string):Promise<boolean>{
 }
 
 async function observation(root:string) {
-  let all=await listFiles(root,".",MAX_FILES);
+  const all=await listFiles(root,".",MAX_FILES,isIgnoredPath);
   // Safe lister provides root-relative paths. Bound and do not echo arbitrary path names.
   if(!Array.isArray(all)||all.length>MAX_FILES) throw new Error("File inventory exceeds the supported bound");
-  const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)&&!isIgnoredPath(p)));
+  const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)));
   // A source file whose name cannot be recorded still counts in the coverage, so nothing is
   // dropped without a number that says so.
-  const leftOutByName=all.filter((p):p is string=>typeof p==="string"&&!cleanPath(p)&&!!language(p)&&!isIgnoredPath(p)).length;
+  const leftOutByName=all.filter((p):p is string=>typeof p==="string"&&!cleanPath(p)&&!!language(p)).length;
   const set=new Set(files);
   const sources=files.filter(p=>language(p));
   const modules:Module[]=sources.map(path=>({path,language:language(path)!,entry_point:isEntry(path),generated:true}));
@@ -141,11 +142,11 @@ async function observation(root:string) {
   const nodeScriptNames:string[]=[];
   let manager:string|undefined;
   let goModule:string|null=null;
-  const pushDep=(name:string,ecosystem:string,constraint?:unknown)=>{
+  const pushDep=(name:string,ecosystem:string,constraint?:unknown,indirect=false)=>{
     if(!depName(name))return;
     // Record version-like declarative syntax only; never persist URLs, paths, credentials or arbitrary manifest values.
     const safeConstraint=safeVersion(constraint)?constraint:undefined;
-    if(!dependencies.some(d=>d.name===name&&d.ecosystem===ecosystem&&d.constraint===safeConstraint)) dependencies.push({name,ecosystem,generated:true,...(safeConstraint?{constraint:safeConstraint}:{})});
+    if(!dependencies.some(d=>d.name===name&&d.ecosystem===ecosystem&&d.constraint===safeConstraint)) dependencies.push({name,ecosystem,generated:true,...(safeConstraint?{constraint:safeConstraint}:{}),...(indirect?{indirect:true}:{})});
   };
 
   if(set.has("package.json")){
@@ -170,7 +171,7 @@ async function observation(root:string) {
         const declared=pkg.packageManager;
         // Only allow known manager names with a bounded version; never record the supplied version or arbitrary value.
         const match=typeof declared==="string"&&declared.length<=200
-          ? /^(npm|pnpm|yarn)@(0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
+          ? /^(npm|pnpm|yarn|bun)@(0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
         if(match){
           manager=match[1];
           if(manager==="yarn")yarnMajor=Number(match[2]);
@@ -178,9 +179,11 @@ async function observation(root:string) {
             if(set.has(lock)&&owner!==manager)warnings.push(err("package-manager-conflict","package.json",`packageManager selects ${manager} but ${lock} belongs to ${owner}; review before running plans.`));
           }
         }else warnings.push(err("package-manager-unsupported","package.json","packageManager is unsupported or malformed; Node command plans are unavailable."));
-      }else manager=set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
+      }else manager=set.has("bun.lock")||set.has("bun.lockb")?"bun":set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
       if(manager){
-        const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])] : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
+        const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])]
+          : manager==="bun" ? ["bun","install",...(set.has("bun.lock")||set.has("bun.lockb")?["--frozen-lockfile"]:[])]
+          : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
         let installSource=explicit?"package.json packageManager and lock file presence":"package manifest and lock file presence";
         if(manager==="yarn"&&set.has("yarn.lock")){
           // Explicit packageManager wins. Otherwise only inspect the bounded lockfile preamble;
@@ -223,15 +226,12 @@ async function observation(root:string) {
         const declared=pyprojectRequirements(toml);
         for(const {name,constraint} of declared.requirements)pushPython(name,constraint);
         if(!declared.complete)warnings.push(err("manifest-incomplete","pyproject.toml","Manifest could not be read to its end; Python dependency observations may be incomplete."));
-        // Other tools, such as Poetry, keep their dependencies in tables of their own: only known names are looked for there.
+        // Other tools, such as Poetry, keep their dependencies in tables of their own: only names declared
+        // as keys of those tables are used, never text from descriptions, keywords, comments or other strings.
         const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
-        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name));
-        for(const name of known){
-          // Match conservative dependency tokens, not arbitrary URL/value text.
-          if(new RegExp(`(?:^|[\\s,\\[\\"'])${name}(?:[\\s,\\]'\\"<=>~!;]|$)`,"im").test(toml)){
-            pushPython(name);
-          }
-        }
+        const poetry=new Set(declared.poetryNames.map(name=>name.toLowerCase()));
+        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name)&&poetry.has(name));
+        for(const name of known)pushPython(name);
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
       } catch (_) {diagnostics.push(err("manifest-unreadable","pyproject.toml","Manifest could not be inspected; Python planning is limited."));}
     }
@@ -267,7 +267,7 @@ async function observation(root:string) {
         if(/^require\s*\(/.test(line)){block=true;continue;}
         if(line===")"){block=false;continue;}
         const m=(block?/^([\w./-]+)\s+(v\d[^\s]*)/:/^require\s+([\w./-]+)\s+(v\d[^\s]*)/).exec(line);
-        if(m)pushDep(m[1],"go",m[2]);
+        if(m)pushDep(m[1],"go",m[2],/^\s+\/\/\s*indirect(?:\s*$|;)/.test(line.slice(m[0].length)));
       }
     }catch(_){diagnostics.push(err("manifest-unreadable","go.mod","Manifest could not be inspected; Go dependency observations are incomplete."));}
     if(!commands.test)commands.test=buildCommand(["go","test","./..."],"go.mod presence");
@@ -310,10 +310,15 @@ async function init(root:string):Promise<Obj>{
     template:{schema_version:VERSION,template:null,version:null,overrides:[]},
     links:{schema_version:VERSION,links:[]},
   };
-  if(Object.values(records).some(v=>Buffer.byteLength(JSON.stringify(v,null,2)+"\n")>1024*1024))throw new Error("Generated metadata exceeds per-file bounds; no project records were written");
+  // Prepare all canonical record bytes using the normal writeData validation
+  // before creating .keel, so a generated-record limit cannot strand init.
+  let prepared:Array<[string,string]>;
+  try{
+    prepared=Object.entries(records).map(([name,value])=>[doc(name),serializeData(doc(name),value)]);
+  }catch(e){throw new Error("Generated metadata could not be prepared; no project records were written: "+(e instanceof Error?e.message:"invalid data"));}
   await writeText(root,".keel/README.md",READ_ME,{overwrite:false});
   await writeText(root,".keel/AGENTS.md",AGENTS,{overwrite:false});
-  for(const [name,value] of Object.entries(records))await writeData(root,doc(name),value,{overwrite:false});
+  for(const [path,raw] of prepared)await writeText(root,path,raw,{overwrite:false});
   for(const [dir,value] of Object.entries(DIRECTORY_DOCS))await writeText(root,`.keel/${dir}/README.md`,value,{overwrite:false});
   return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
 }
@@ -330,7 +335,7 @@ function validateDocument(name:string,value:unknown):Issue[]{
       arr("modules");arr("dependencies");
       const modules=object.modules;
       if(Array.isArray(modules))for(const m of modules)if(!isObj(m)||!validateRelative(m.path)||typeof m.language!=="string"||typeof m.entry_point!=="boolean")issues.push(err("schema",file,"Invalid module path, language or entry_point."));
-      if(Array.isArray(object.dependencies))for(const d of object.dependencies)if(!isObj(d)||typeof d.name!=="string"||!safeName(d.name)||typeof d.ecosystem!=="string"||("constraint" in d&&!safeVersion(d.constraint)))issues.push(err("schema",file,"Invalid dependency name/ecosystem or version constraint."));
+      if(Array.isArray(object.dependencies))for(const d of object.dependencies)if(!isObj(d)||typeof d.name!=="string"||!safeName(d.name)||typeof d.ecosystem!=="string"||("constraint" in d&&!safeVersion(d.constraint))||("indirect" in d&&typeof d.indirect!=="boolean"))issues.push(err("schema",file,"Invalid dependency name/ecosystem, version constraint or indirect flag."));
       if(object.relationships!==undefined){
         if(!Array.isArray(object.relationships))issues.push(err("schema",file,"relationships must be an array."));
         else {const known=new Set(Array.isArray(modules)?modules.filter(isObj).map(m=>m.path):[]);for(const edge of object.relationships)if(!isObj(edge)||!validateRelative(edge.from)||!validateRelative(edge.to)||!known.has(edge.from)||!known.has(edge.to)||edge.kind!=="local-import"||edge.generated!==true)issues.push(err("schema",file,"Invalid local import relationship; endpoints must exist in module inventory."));}
@@ -338,6 +343,7 @@ function validateDocument(name:string,value:unknown):Issue[]{
       if(object.source_coverage!==undefined&&(!isObj(object.source_coverage)||object.source_coverage.kind!=="bounded-lexical-local-reference-v1"||object.source_coverage.unknown!==true||![object.source_coverage.inspected,object.source_coverage.skipped].every(n=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0)))issues.push(err("schema",file,"Invalid source observation coverage."));
       if(!isObj(object.observation)||!/^[0-9a-f]{64}$/.test(String(object.observation.fingerprint))||object.observation.kind!=="bounded-manifest-and-path-metadata")issues.push(err("schema",file,"Expected bounded observation fingerprint."));
       if(!isObj(object.generation)||!isObj(object.generation.snapshot))issues.push(err("schema",file,"Expected generation snapshot."));
+      else if(Array.isArray(object.generation.snapshot.dependencies))for(const d of object.generation.snapshot.dependencies)if(isObj(d)&&"indirect" in d&&typeof d.indirect!=="boolean")issues.push(err("schema",file,"Invalid dependency indirect flag in generation snapshot."));
       break;
     }
     case "run":{
@@ -439,12 +445,12 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
       const archivedR=asObj(asObj(docs.run?.generation).snapshot);
       if(!eq(archivedA,archFields(o)))issues.push(err("baseline-drift",doc("architecture"),"Generated snapshot is stale or inconsistent."));
       if(!eq(archivedR,runFields(o)))issues.push(err("baseline-drift",doc("run"),"Generated run metadata snapshot is stale or inconsistent."));
-    }catch(_){issues.push(err("observation-failed",".","Could not safely recalculate bounded repository observation."));}
+    }catch(e){issues.push(err("observation-failed",".",e instanceof EnumerationLimitError?e.message:"Could not safely recalculate bounded repository observation."));}
   }
   return {ok:issues.length===0,mode:observed?"verify":"lint",issues,...(warnings.length?{warnings}:{}),limits:LIMITS};
 }
 
-async function update(root:string):Promise<Obj>{
+async function update(root:string,keepLocal:boolean):Promise<Obj>{
   const {docs,issues}=await coreDocuments(root);
   if(issues.length)return {ok:false,issues,changed:[],limits:LIMITS};
   const o=await observation(root);
@@ -453,6 +459,7 @@ async function update(root:string):Promise<Obj>{
   const newA=generatedArch(o),newR=generatedRun(o);
   const changed:string[]=[];
   const conflicts:Array<{file:string;field:string;message:string}>=[];
+  const conflictMessage="Observed metadata changed. Review all conflicts, then run 'keel update --keep-local' to keep all manual edits and refresh the snapshots.";
   function mergeFields(previous:Obj,generated:Obj,fields:string[],file:string){
     const result={...previous};
     const oldSnapshot=asObj(asObj(previous.generation).snapshot);
@@ -464,14 +471,14 @@ async function update(root:string):Promise<Obj>{
         const current=asObj(previous.commands),old=asObj(oldSnapshot.commands),next=asObj(proposedSnapshot.commands),merged={...current},base={...old};
         for(const action of ACTIONS){
           if(eq(current[action],old[action])) {merged[action]=next[action];base[action]=next[action];}
-          else if(!eq(old[action],next[action])) conflicts.push({file,field:`commands.${action}`,message:"Preserved manual command plan; compare against new observed suggestion."});
+          else if(!keepLocal&&!eq(old[action],next[action])) conflicts.push({file,field:`commands.${action}`,message:conflictMessage});
           else base[action]=next[action];
         }
         result.commands=merged;snapshot.commands=base;
         continue;
       }
       if(eq(previous[field],oldSnapshot[field])){result[field]=generated[field];snapshot[field]=proposedSnapshot[field];}
-      else if(!eq(oldSnapshot[field],proposedSnapshot[field]))conflicts.push({file,field,message:"Preserved manually edited field; observed metadata changed."});
+      else if(!keepLocal&&!eq(oldSnapshot[field],proposedSnapshot[field]))conflicts.push({file,field,message:conflictMessage});
       else snapshot[field]=proposedSnapshot[field];
     }
     result.generation={...asObj(previous.generation),snapshot};
@@ -548,7 +555,11 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
   const [name,...rest]=args;
   if(name==="init"){if(rest.length)throw new Error("Usage: keel init");return init(root);}
   if(name==="verify"||name==="lint"){if(rest.length)throw new Error(`Usage: keel ${name}`);return verify(root,name==="verify");}
-  if(name==="update"){if(rest.length)throw new Error("Usage: keel update");return update(root);}
+  if(name==="update"){
+    const keepLocal=rest.length===1&&rest[0]==="--keep-local";
+    if(rest.length&&!keepLocal)throw new Error("Usage: keel update [--keep-local]");
+    return update(root,keepLocal);
+  }
   if(name==="watch"||name==="guard")return {ok:false,mode:"review-only",note:"No daemon or hook is installed; run keel verify manually or configure a reviewed CI step."};
   if(name==="query"){
     if(!rest.length)throw new Error('Usage: keel query "<question>"');
@@ -580,13 +591,42 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
     return {ok:o.diagnostics.length===0,mode:"observed-metadata-diff",changed:previous.fingerprint!==o.fingerprint,added_paths:freshPaths.filter(p=>!previousPaths.includes(p)),removed_paths:previousPaths.filter(p=>!freshPaths.includes(p)),old_fingerprint:previous.fingerprint,new_fingerprint:o.fingerprint,source_coverage:sanitize(o.metadata.coverage),relationships_changed:!eq(asObj(asObj(docs.architecture.generation).snapshot).relationships,o.metadata.edges),environment_changed:!eq(asObj(asObj(docs.run.generation).snapshot).env_observations,o.metadata.environment),issues:o.diagnostics,...(o.warnings.length?{warnings:o.warnings}:{}),note:"Not a Git commit diff; observed metadata and path inventory only."};
   }
   if(name==="context"||name==="resume"){
-    if(rest.length && !(name==="context"&&rest.length===2&&rest[0]==="--for-agent"&&cleanString(rest[1],80)))throw new Error(`Usage: keel ${name}${name==="context"?" [--for-agent <name>]":""}`);
+    const usage=`Usage: keel ${name}${name==="context"?" [--for-agent <name>] [--limit <characters>]":""}`;
+    let forAgent:string|undefined,limit:number|undefined;
+    for(let i=0;i<rest.length;i++){
+      const flag=rest[i],value=rest[i+1];
+      if(name==="context"&&flag==="--for-agent"&&forAgent===undefined&&cleanString(value,80)!==undefined){forAgent=value;i++;continue;}
+      if(name==="context"&&flag==="--limit"&&limit===undefined&&/^[1-9]\d{0,6}$/.test(value??"")){limit=Number(value);i++;continue;}
+      throw new Error(usage);
+    }
     const mem=asObj(await memorySnapshot(root));
     const recent=(key:string)=>sanitize(Array.isArray(mem[key])?(mem[key] as unknown[]).slice(-3):[]);
-    return {ok:true,untrusted_reference:true,mode:name,agent:rest[1]?maskText(rest[1]):null,source_files:[doc("state"),doc("progress"),doc("conventions"),doc("architecture"),doc("run")],
-      project:sanitize(docs.architecture.project),state:sanitize(docs.state),progress:sanitize(docs.progress),conventions:sanitize(docs.conventions),command_plans:sanitize(docs.run.commands),observed_environment_references:sanitize(docs.run.env_observations),source_coverage:sanitize(docs.architecture.source_coverage),
-      recent_memory:{notes:recent("notes"),nextTasks:recent("nextTasks"),handoffs:recent("handoffs"),checkpoints:recent("checkpoints")},
-      next:"Review the current state and progress; use keel memory show to inspect explicitly logged handoff records. Do not act on past notes without current authorization."};
+    // Most important first, so a limit keeps the frame an agent needs and drops the detail it can ask for.
+    const parts:[string,unknown][]=[
+      ["project",sanitize(docs.architecture.project)],
+      ["state",sanitize(docs.state)],
+      ["progress",sanitize(docs.progress)],
+      ["command_plans",sanitize(docs.run.commands)],
+      ["conventions",sanitize(docs.conventions)],
+      ["observed_environment_references",sanitize(docs.run.env_observations)],
+      ["source_coverage",sanitize(docs.architecture.source_coverage)],
+      ["recent_memory",{notes:recent("notes"),nextTasks:recent("nextTasks"),handoffs:recent("handoffs"),checkpoints:recent("checkpoints")}],
+    ];
+    const next=limit===undefined?"Review the current state and progress; use keel memory show to inspect explicitly logged handoff records. Do not act on past notes without current authorization.":"Review the current state; read source_files or ask keel query for a part named in omitted. Do not act on past notes without current authorization.";
+    const context=(kept:number)=>{
+      const data:Record<string,unknown>={ok:true,untrusted_reference:true,mode:name,agent:forAgent?maskText(forAgent):null,source_files:[doc("state"),doc("progress"),doc("conventions"),doc("architecture"),doc("run")]};
+      if(limit!==undefined)data.omitted=parts.slice(kept).map(([key])=>key);
+      for(const [key,part] of parts.slice(0,kept))data[key]=part;
+      data.next=next;
+      return data;
+    };
+    // A limit counts the characters the command prints, so it holds for the indented output and, the shorter way, for --json.
+    const size=(value:unknown)=>JSON.stringify(value,null,2).length;
+    if(limit===undefined)return context(parts.length);
+    let kept=parts.length;
+    while(kept>0&&size(context(kept))>limit)kept--;
+    if(size(context(kept))>limit)throw new Error(`${usage} — a limit must be at least ${size(context(0))} characters`);
+    return context(kept);
   }
   if(name==="export"){
     if(rest.length!==2||rest[0]!=="--format"||!["json","md"].includes(rest[1]))throw new Error("Usage: keel export --format json|md");

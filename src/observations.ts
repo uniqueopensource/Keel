@@ -119,7 +119,13 @@ function resolveJS(from:string,raw:string,files:Set<string>,inventory:Set<string
   if(p==='..'||p.startsWith('../')||p.startsWith('/')||sensitivePath(p))return null;
   // Only a literal target can shadow a module. A directory's inferred index is never literal.
   if(!directoryOnly&&inventory.has(p))return files.has(p)?p:'';
-  if(jsExtensions.includes(posix.extname(p).toLowerCase()))return null;
+  const ext=posix.extname(p);
+  if(jsExtensions.includes(ext.toLowerCase())){
+    // Explicit emitted-JavaScript imports may refer to a unique TypeScript source.
+    const sources=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
+    const matches=sources.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
+    return matches.length===1?matches[0]:matches.length?'':null;
+  }
   const bases=directoryOnly?[p]:[p,p+'/index'];
   const candidates=bases.flatMap(base=>jsExtensions.map(e=>base+e));
   // Ambiguous matches also stop alias fallback without recording an edge.
@@ -142,13 +148,20 @@ function envNames(tokens:Token[],lang:Language):string[]{
   function seq(i:number,values:string[]){return values.every((v,j)=>tokenIs(t[i+j],v));}
   function literal(i:number){return t[i]?.kind==='literal'?t[i].value:null;}
   const add=(v:string|null|undefined)=>{if(v&&nameOK(v))names.add(v);};
+  // "from os import getenv" binds the reader to the bare name, so a bare call reads the
+  // environment too. Without that import the name means something else and is left alone.
+  const bareGetenv=lang==='Python'&&t.some((_,i)=>seq(i,['from','os','import','getenv']));
   for(let i=0;i<t.length;i++){
     if(i>0&&tokenIs(t[i-1],'.'))continue; // no arbitrary member chain
     if(lang==='JavaScript'||lang==='TypeScript'){
       if(seq(i,['process','.','env','.'])&&t[i+4]?.kind==='word')add(t[i+4].value);
       if(seq(i,['process','.','env','['])&&tokenIs(t[i+5],']'))add(literal(i+4));
+      // Vite and friends expose their variables this way, not through process.env.
+      if(seq(i,['import','.','meta','.','env','.'])&&t[i+6]?.kind==='word')add(t[i+6].value);
+      if(seq(i,['import','.','meta','.','env','['])&&tokenIs(t[i+7],']'))add(literal(i+6));
     }else if(lang==='Python'){
       if(seq(i,['os','.','getenv','('])&&(tokenIs(t[i+5],')')||tokenIs(t[i+5],',')))add(literal(i+4));
+      if(bareGetenv&&seq(i,['getenv','('])&&(tokenIs(t[i+3],')')||tokenIs(t[i+3],',')))add(literal(i+2));
       if(seq(i,['os','.','environ','['])&&tokenIs(t[i+5],']'))add(literal(i+4));
       if(seq(i,['os','.','environ','.','get','('])&&(tokenIs(t[i+7],')')||tokenIs(t[i+7],',')))add(literal(i+6));
     }else if(lang==='Go'&&(seq(i,['os','.','Getenv','('])||seq(i,['os','.','LookupEnv','(']))&&tokenIs(t[i+5],')'))add(literal(i+4));

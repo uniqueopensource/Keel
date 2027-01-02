@@ -8,16 +8,16 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 | Feature IDs | Current scope | Qualification |
 |---|---|---|
-| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection. From `pyproject.toml` the names and versions in `project.dependencies`, `project.optional-dependencies` and `dependency-groups` are read, a URL is never recorded and a path is left out; elsewhere in that file, such as in Poetry tables, only six known names are found |
-| F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager takes priority, conflicts reported and unsupported declarations omit Node plans; Yarn locks use a frozen install flag from the declared major or lockfile format, with a compatibility flag when unknown; no command execution |
+| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Repository observation skips ignored directories such as `vendor` and `build` before applying the 2,000-file limit; inspected directory entries remain bounded at 20,000. Locally tested; explicit Go `// indirect` requirements carry an optional `indirect: true` flag; not universal detection. From `pyproject.toml` the names and versions in `project.dependencies`, `project.optional-dependencies` and `dependency-groups` are read, a URL is never recorded and a path is left out; elsewhere in that file, such as in Poetry tables, only six known names are found |
+| F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager (npm, pnpm, yarn or bun) takes priority, otherwise bun.lock/bun.lockb select Bun with a frozen install flag when present; conflicts reported and unsupported declarations omit Node plans; Yarn locks use a frozen install flag from the declared major or lockfile format, with a compatibility flag when unknown; bun is among the fixed executable names doctor checks; no command execution |
 | F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, bare literal CommonJS require calls, [path aliases from `tsconfig.json`](FORMAT.md#local-typescript-path-aliases), [Python import lists and relative submodules](FORMAT.md#local-python-imports) with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports), in JS/TS files with divisions, regular expressions, templates and JSX; no external service inference, values, or semantic parser |
-| F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
+| F009–F012 | Architecture, run, conventions, owner metadata | Local generation; `init` validates generated records before writes and allows a retry after correcting invalid metadata; filesystem interruptions remain non-transactional; no Git blame identity verification |
 | F013 | Decisions inferred from PR/commit history | Not implemented |
 | F014–F025 | Plain local notes/spec directories, state, progress, links, config | Tested; explicit state/task and decision records now editable |
 | F026–F030 | Paths, schemas, declared metadata drift, JSON result | `verify` lists up to three names per group of added or removed modules or packages and counts the rest. Regression tests added, coordinator run pending. |
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
-| F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
+| F040–F044 | Conservative update with generated markers and conflict preservation | Tested. After reviewing all conflicts, use `keel update --keep-local` to retain manual plans and fields, refresh generated snapshots, then run `keel verify`. |
 | F045–F050 | JSON/Markdown export and context with best-effort masking, recent memory, resume | Tested locally; not model-specific optimization |
 | F051–F061 | Append-only memory/checkpoint, next notes, handoffs, forget marks, merge review plan | Tested local records; no Git commit/tag, destructive deletion, automatic merge, or cross-agent guarantee |
 | F062–F065 | Schema and cross-reference lint on bounded JSON/YAML data | Tested; 17 interoperable Draft 2020-12 schemas, not full YAML 1.2 |
@@ -48,6 +48,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 ## Definition-of-done evidence
 
 - Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
+- Node import observation resolves explicit `.js`, `.mjs` and `.cjs` paths to a unique compatible TypeScript source when the exact file is absent; ambiguous matches are omitted.
 - Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.

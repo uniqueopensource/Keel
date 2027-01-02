@@ -7,8 +7,9 @@ const MAX_DEPTH=32;
 const TOKEN=/[ \t\r]+|#[^\n]*|(\n)|"""((?:[^\\]|\\[^])*?"{0,2})"""|'''([^]*?'{0,2})'''|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|([\w+:-]+)|([[\]{}=,.])/y;
 type Token={kind:"line"|"string"|"word"|"mark"|"end";text:string};
 
-export function pyprojectRequirements(toml:string):{requirements:Requirement[];complete:boolean}{
+export function pyprojectRequirements(toml:string):{requirements:Requirement[];complete:boolean;poetryNames:string[]}{
   const requirements:Requirement[]=[];
+  const poetryNames:string[]=[];
   TOKEN.lastIndex=0;
   let token:Token={kind:"line",text:"\n"};
   const next=():Token=>{
@@ -35,7 +36,17 @@ export function pyprojectRequirements(toml:string):{requirements:Requirement[];c
       next();
     }
   };
-  const pair=(table:string[],depth:number)=>{const path=key(table);expect("=");value(path,depth);};
+  // Names declared as keys in Poetry's dependency tables, e.g. [tool.poetry.dependencies] fastapi = "^0.1".
+  const poetry=(table:string[],path:string[])=>{
+    if(path[0]!=="tool"||path[1]!=="poetry")return;
+    if((path[2]==="dependencies"||path[2]==="dev-dependencies")&&path.length>=4&&table.length<path.length)poetryNames.push(path[3]);
+    if(path[2]==="group"&&path[4]==="dependencies"&&path.length>=6&&table.length<path.length)poetryNames.push(path[5]);
+  };
+  const pair=(table:string[],depth:number)=>{
+    const path=key(table);
+    poetry(table,path);
+    expect("=");value(path,depth);
+  };
   const value=(path:string[],depth:number):void=>{
     if(depth>MAX_DEPTH)throw new Error("nested too deeply");
     if(isMark("[")){
@@ -66,7 +77,7 @@ export function pyprojectRequirements(toml:string):{requirements:Requirement[];c
     next();
     for(;;){
       skipLines();
-      if(token.kind==="end")return {requirements,complete:true};
+      if(token.kind==="end")return {requirements,complete:true,poetryNames};
       if(isMark("[")){
         next();
         const list=isMark("[");
@@ -77,12 +88,19 @@ export function pyprojectRequirements(toml:string):{requirements:Requirement[];c
       }else pair(table,0);
       if(token.kind!=="line"&&token.kind!=="end")throw new Error("unsupported syntax");
     }
-  }catch(_){return {requirements,complete:false};}
+  }catch(_){return {requirements,complete:false,poetryNames};}
 }
 
 function declares(path:string[]):boolean{
-  return path[0]==="project"?(path.length===2&&path[1]==="dependencies")||(path.length===3&&path[1]==="optional-dependencies")
-    :path[0]==="dependency-groups"&&path.length===2;
+  if(path[0]==="project")return (path.length===2&&path[1]==="dependencies")||(path.length===3&&path[1]==="optional-dependencies");
+  if(path[0]==="dependency-groups")return path.length===2;
+  if(path[0]==="build-system")return path.length===2&&path[1]==="requires";
+  // Non-Poetry tools keep dependency lists in their own tables; read only those tables.
+  if(path[0]!=="tool")return false;
+  if(path[1]==="pdm")return path[2]==="dependencies"||path[2]==="dev-dependencies";
+  if(path[1]==="hatch")return path.length===5&&path[2]==="envs"&&(path[4]==="dependencies"||path[4]==="extra-dependencies");
+  if(path[1]==="uv")return path.length===3&&(path[2]==="dependencies"||path[2]==="dev-dependencies");
+  return false;
 }
 
 /** The name and the version of a PEP 508 requirement: one given as a URL has its name alone, and a path is none. */

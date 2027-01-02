@@ -25,6 +25,19 @@ test('observes explicit local imports and only environment names, omits strings,
  assert.equal((await run(r,'verify')).ok,true);
 });
 
+test('resolves explicit JavaScript extensions to unique TypeScript sources',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.ts'),`import './plain.js';\nimport './view.js';\nimport './module.mjs';\nimport './common.cjs';\nimport './prefer.js';\nimport './ambiguous.js';\nimport './missing.js';\nimport './wrong.mjs';\n`);
+ for(const name of ['plain.ts','view.tsx','module.mts','common.cts','prefer.js','prefer.ts','ambiguous.ts','ambiguous.tsx','wrong.ts']){
+  await writeFile(join(r,name),'export const value = 1;');
+ }
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any;
+ assert.deepEqual(arch.relationships.map((e:any)=>[e.from,e.to]),[
+  ['main.ts','common.cts'],['main.ts','module.mts'],['main.ts','plain.ts'],['main.ts','prefer.js'],['main.ts','view.tsx']
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 async function project(files:Record<string,string>){
  const r=await root();
  for(const [path,text] of Object.entries(files)){await mkdir(join(r,path,'..'),{recursive:true});await writeFile(join(r,path),text);}
@@ -113,6 +126,17 @@ test('resolves the path aliases of the nearest tsconfig.json as TypeScript does'
  assert.equal((await run(r,'verify')).ok,true);
 });
 
+test('explicit emitted-JavaScript aliases stop on an ambiguous TypeScript source',async()=>{
+ const {r,edges}=await project({
+  'tsconfig.json':'{"compilerOptions":{"paths":{"@/*":["./src/*","./generated/*"]}}}',
+  'main.ts':"import '@/twin.js';\nimport '@/unique.js';\nimport '@/fallback.js';\n",
+  'src/twin.ts':source,'src/twin.tsx':source,'generated/twin.js':source,
+  'src/unique.ts':source,'generated/unique.js':source,'generated/fallback.ts':source,
+ });
+ assert.deepEqual(edges,['main.ts > generated/fallback.ts','main.ts > src/unique.ts']);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('unsupported tsconfig.json settings and targets outside the project give no relationship and no error',async()=>{
  const main="import '@/part';\nimport './near';";
  const configs=[
@@ -141,6 +165,22 @@ test('Python and Go simple local imports and literal environment names; no defau
  assert.deepEqual(spec.env_observations.map((x:any)=>x.name),['GO_ENV','HOME','PORT']);
  assert.ok(arch.dependencies.some((d:any)=>d.name==='sample-package'&&d.constraint==='==1.2.3'));assert.ok(arch.dependencies.some((d:any)=>d.ecosystem==='go'&&d.constraint==='v1.2.3'));
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
+});
+
+test('environment names read through a direct import and through import.meta.env',async()=>{
+ const r=await root();
+ await writeFile(join(r,'app.py'),`from os import getenv\nport=getenv('PORT')\nhost=getenv("HOST", "SYNTHETIC_DEFAULT")\nunknown=getenv(name)\n`);
+ await writeFile(join(r,'other.py'),`from local.util import function\nunrelated=getenv('NOT_AN_ENV_READ')\n`);
+ await writeFile(join(r,'vite.ts'),`const api=import.meta.env.VITE_API_URL;\nconst mode=import.meta.env['VITE_MODE'];\nconst plain=process.env.PLAIN;\nconst other=import.meta.env.OTHER_NAME;`);
+ await writeFile(join(r,'config.ts'),'const value = "import.meta.env.SYNTHETIC_IN_A_STRING";');
+ await run(r,'init');const spec=await readData(r,'.keel/run.yaml') as any;
+ assert.deepEqual(
+  spec.env_observations.map((x:any)=>[x.name,x.path]).sort(),
+  [['HOST','app.py'],['OTHER_NAME','vite.ts'],['PLAIN','vite.ts'],['PORT','app.py'],['VITE_API_URL','vite.ts'],['VITE_MODE','vite.ts']],
+ );
+ // a bare getenv() without "from os import getenv" is not a read, and only names are kept
+ assert.ok(!spec.env_observations.some((x:any)=>x.name==='NOT_AN_ENV_READ'||x.name==='name'));
+ assert.doesNotMatch(JSON.stringify(spec),/SYNTHETIC/);
 });
 
 test('Go package imports link to each direct non-test source in path order',async()=>{
@@ -382,4 +422,33 @@ test('keeps Python import-list lookahead bounded and does not inspect later stat
  for(const name of ['mod13','mod14','mod15','control','unrelated'])await writeFile(join(r,name+'.py'),'pass\n');
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.py','mod13.py']);
+});
+
+test('Go dependency inventory labels explicit indirect requirements without changing other records',async()=>{
+ const r=await root();
+ const mod='module example.invalid/project\nrequire example.invalid/single v1.2.3 // indirect\nrequire (\n example.invalid/direct v1.0.0\n example.invalid/grouped v2.0.0 // indirect; SYNTHETIC_COMMENT\n example.invalid/near v1.0.0 // indirectly used\n example.invalid/note v1.0.0 // not indirect\n)\n';
+ await writeFile(join(r,'go.mod'),mod);
+ await writeFile(join(r,'package.json'),JSON.stringify({dependencies:{react:'1.2.3'}}));
+ assert.equal((await run(r,'init')).ok,true);
+ const a=await readData(r,'.keel/architecture.yaml') as any;
+ const dep=(name:string)=>a.dependencies.find((d:any)=>d.name===name);
+ for(const name of ['single','grouped'])assert.equal(dep('example.invalid/'+name).indirect,true);
+ for(const name of ['direct','near','note'])assert.equal('indirect' in dep('example.invalid/'+name),false);
+ assert.deepEqual(dep('react'),{name:'react',ecosystem:'npm',constraint:'1.2.3',generated:true});
+ assert.deepEqual(a.generation.snapshot.dependencies,a.dependencies);
+ assert.doesNotMatch(JSON.stringify(a),/SYNTHETIC_COMMENT/);
+ assert.equal((await run(r,'verify')).ok,true);
+ await writeFile(join(r,'go.mod'),mod.replace('v1.2.3 // indirect','v1.2.3'));
+ assert.equal((await run(r,'verify')).ok,false);
+ assert.equal((await run(r,'update')).ok,true);
+ assert.equal((await run(r,'verify')).ok,true);
+ const updated=await readData(r,'.keel/architecture.yaml') as any;
+ assert.equal('indirect' in updated.dependencies.find((d:any)=>d.name==='example.invalid/single'),false);
+ updated.dependencies[0].indirect='yes';
+ await writeData(r,'.keel/architecture.yaml',updated,{overwrite:true});
+ assert.equal((await run(r,'lint')).ok,false);
+ delete updated.dependencies[0].indirect;
+ updated.generation.snapshot.dependencies[0].indirect='yes';
+ await writeData(r,'.keel/architecture.yaml',updated,{overwrite:true});
+ assert.equal((await run(r,'lint')).ok,false);
 });
