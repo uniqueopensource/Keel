@@ -1,4 +1,4 @@
-import { parseKeelData, parseStrictJson } from './yaml.ts';
+import { parseKeelDataWithComments, parseStrictJson } from './yaml.ts';
 import { constants } from 'node:fs';
 import { lstat, realpath, mkdir, open, readdir, rename, link, unlink } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep, dirname } from 'node:path';
@@ -100,13 +100,16 @@ function validate(value:unknown,depth=0,budget={nodes:0}):void {
  }
  throw fault('Invalid JSON-compatible data');
 }
-function parseDataForPath(rel:string,raw:string):unknown {
- const parsed=/\.ya?ml$/i.test(rel)?parseKeelData(raw):parseStrictJson(raw);
- validate(parsed);
+function parseDataForPath(rel:string,raw:string):{value:unknown;firstCommentLine?:number} {
+ const parsed=/\.ya?ml$/i.test(rel)?parseKeelDataWithComments(raw):{value:parseStrictJson(raw)};
+ validate(parsed.value);
  return parsed;
 }
-export async function readData(root:string,rel:string):Promise<unknown>{
+export async function readDataWithComments(root:string,rel:string):Promise<{value:unknown;firstCommentLine?:number}>{
  return parseDataForPath(rel,await readText(root,rel));
+}
+export async function readData(root:string,rel:string):Promise<unknown>{
+ return (await readDataWithComments(root,rel)).value;
 }
 export function serializeData(rel:string,data:unknown):string {
  validate(data);

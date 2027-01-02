@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { coreCommand } from '../src/core.ts';
 import { readData, writeData } from '../src/safeio.ts';
 import { memoryCommand } from '../src/memory.ts';
+import { journalCommand } from '../src/journal.ts';
+import { workspaceCommand } from '../src/workspace.ts';
 
 type R = any;
 async function fixture(prefix='keel-core-'){
@@ -332,6 +334,116 @@ test('update preserves authored details and unrelated records',async()=>{
  assert.equal(await readFile(join(root,note.path),'utf8'),original);
  const resume=await core(root,'resume');assert.equal(resume.untrusted_reference,true);
  assert.equal(resume.recent_memory.notes[0].note,'Test handoff note');
+});
+
+function blockRecord(data:R):string{
+ return Object.entries(data).map(([key,value])=>key+': '+JSON.stringify(value)).join('\n')+'\n';
+}
+
+test('update refuses to erase comments from either changed record before writing anything',async t=>{
+ for(const commented of ['architecture','run']){
+  const root=await nodeFixture();t.after(()=>rm(root,{recursive:true,force:true}));await core(root,'init');
+  const record='.keel/'+commented+'.yaml';
+  const data=await readData(root,record) as R;
+  // A comment in a value line and a separate leading comment are both authored text.
+  const lines=blockRecord(data).trimEnd().split('\n');
+  const authored=(commented==='architecture'?'# fictional note\r\n':'')+lines.map((line,i)=>i===1?line+' # fictional inline':line).join('\r\n')+'\r\n';
+  await writeFile(join(root,record),authored);
+  const originals=await Promise.all(['architecture','run'].map(name=>readFile(join(root,'.keel',name+'.yaml'),'utf8')));
+  assert.equal((await core(root,'lint')).ok,true);
+  assert.equal((await core(root,'verify')).ok,true);
+  assert.equal((await core(root,'diff')).changed,false);
+  assert.equal((await core(root,'query','what modules')).ok,true);
+  assert.equal((await core(root,'export','--format','json')).ok,true);
+  assert.deepEqual((await core(root,'update')).changed,[]);
+  const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
+  pkg.scripts.start='node index.js';delete pkg.scripts.dev;
+  pkg.dependencies.express='2.0.0';
+  await writeFile(join(root,'package.json'),JSON.stringify(pkg));
+  for(const args of [['update'],['update','--keep-local']]){
+   const result=await core(root,...args);
+   assert.equal(result.ok,false,commented);
+   assert.deepEqual(result.changed,[]);
+   assert.ok(result.issues.some((i:R)=>i.file===record&&new RegExp(`comments.*line ${commented==="architecture"?1:2}`,"i").test(i.message)));
+   assert.doesNotMatch(JSON.stringify(result),/fictional note|fictional inline/);
+   assert.deepEqual(await Promise.all(['architecture','run'].map(name=>readFile(join(root,'.keel',name+'.yaml'),'utf8'))),originals);
+  }
+  // Deliberately move/remove the comments outside the record, then retry normally.
+  await writeFile(join(root,record),blockRecord(data));
+  assert.equal((await core(root,'update')).ok,true);
+  assert.equal((await core(root,'verify')).ok,true);
+ }
+});
+
+test('update preserves untouched comments and does not mistake hashes in values for comments',async t=>{
+ const root=await nodeFixture();t.after(()=>rm(root,{recursive:true,force:true}));await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ arch.manual_notes=['https://example.invalid/path#fragment','literal # text','a "quoted" # string'];
+ const archText=blockRecord(arch)+"owner_note: 'Don''t remove # literal'\n";
+ await writeFile(join(root,'.keel','architecture.yaml'),archText);
+ const runText='# fictional untouched note\n'+blockRecord(await readData(root,'.keel/run.yaml'));
+ await writeFile(join(root,'.keel','run.yaml'),runText);
+ await writeFile(join(root,'src','fresh.ts'),'');
+ const result=await core(root,'update');
+ assert.equal(result.ok,true);
+ assert.deepEqual(result.changed,['.keel/architecture.yaml']);
+ assert.equal(await readFile(join(root,'.keel','run.yaml'),'utf8'),runText);
+ const actual=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(actual.manual_notes,arch.manual_notes);
+ assert.equal(actual.owner_note,"Don't remove # literal");
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('verify and update identify unsupported YAML by physical line without exposing source',async t=>{
+ const root=await nodeFixture();t.after(()=>rm(root,{recursive:true,force:true}));await core(root,'init');
+ const path=join(root,'.keel','architecture.yaml');
+ const original='# fictional heading\n\nschema_version: &fictional-anchor\n';
+ await writeFile(path,original);
+ for(const command of ['lint','verify','update']){
+  const result=await core(root,command);
+  assert.equal(result.ok,false);
+  const issue=result.issues.find((i:R)=>i.file==='.keel/architecture.yaml');
+  assert.match(issue.message,/unsupported YAML syntax.*line 3/i);
+  assert.doesNotMatch(JSON.stringify(result),/fictional heading|fictional-anchor/);
+  assert.equal(await readFile(path,'utf8'),original);
+ }
+});
+
+test('ordinary record edits still canonicalize only their target; append operations keep existing comments',async t=>{
+ const root=await nodeFixture();t.after(()=>rm(root,{recursive:true,force:true}));await core(root,'init');
+ await workspaceCommand(root,['workspace','init']);
+ const child=join(root,'child');await mkdir(child);await core(child,'init');
+ const originals:Record<string,string>={};
+ for(const name of ['state','progress','links','workspace']){
+  const file='.keel/'+name+'.yaml';
+  originals[file]='# fictional note\n'+blockRecord(await readData(root,file));
+  await writeFile(join(root,file),originals[file]);
+ }
+ const checks=[
+  {file:'.keel/state.yaml',read:()=>journalCommand(root,['state','show']),write:()=>journalCommand(root,['state','set','review','Reviewed fixture'])},
+  {file:'.keel/progress.yaml',read:()=>journalCommand(root,['progress','list']),write:()=>journalCommand(root,['progress','add','item','Fixture task'])},
+  {file:'.keel/links.yaml',read:()=>workspaceCommand(root,['link','list']),write:()=>workspaceCommand(root,['link','add','member','child'])},
+  {file:'.keel/workspace.yaml',read:()=>workspaceCommand(root,['workspace','list']),write:()=>workspaceCommand(root,['workspace','add','child'])}
+ ];
+ for(const check of checks)await check.read();
+ await memoryCommand(root,['memory','log','Fixture note']);
+ await journalCommand(root,['decision','add','example','Decision','Context','Consequence','2026-01-02']);
+ for(const [file,original] of Object.entries(originals))assert.equal(await readFile(join(root,file),'utf8'),original);
+ for(const check of checks){
+  await check.write();
+  const resulting=await readFile(join(root,check.file),'utf8');
+  assert.doesNotMatch(resulting,/fictional note/);
+  assert.deepEqual(JSON.parse(resulting),await readData(root,check.file));
+  delete originals[check.file];
+  for(const [file,original] of Object.entries(originals))assert.equal(await readFile(join(root,file),'utf8'),original);
+ }
+ // A malformed existing decision uses the same source-free line diagnostic.
+ const decision='.keel/decisions/example.yaml';
+ await writeFile(join(root,decision),'# note\n\ndecision: &fictional-anchor\n');
+ const result=await core(root,'lint');
+ assert.equal(result.ok,false);
+ assert.match(result.issues.find((i:R)=>i.file===decision).message,/unsupported YAML syntax.*line 3/i);
+ assert.doesNotMatch(JSON.stringify(result),/fictional-anchor/);
 });
 
 test('manual command conflict is visible; update does not silently overwrite',async()=>{

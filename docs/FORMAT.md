@@ -20,6 +20,36 @@ It is not a complete YAML 1.2 parser. Files without YAML suffixes remain strict 
 the editor inspector reads canonical JSON only. Markdown README and
 AGENTS files contain human-readable context, not schema-governed records.
 
+### Comments and writes
+
+In the supported block-YAML syntax, whole-line comments and inline comments
+after whitespace are read but are not record values. A `#` inside a quoted
+string or an unspaced URL fragment remains part of the value. This does not
+enable JSON-with-comments or arbitrary YAML features.
+
+- Read-only commands (for example `lint`, `verify`, `diff`, `query`,
+  `export`, and record `show` or `list`) do not rewrite comments.
+- `update` (including `--keep-local`) leaves all unchanged records byte-for-byte
+  intact. If a changed `architecture.yaml` or `run.yaml` contains a recognized
+  YAML comment, the update stops before writing either record and identifies the
+  file and first comment's original line number, not the comment's text.
+  Move important comments to Markdown notes or suitable authored record fields,
+  remove the reviewed comments from the record, and retry. Normal comment-free
+  updates and conflict handling remain unchanged.
+- Other record writers still use canonical JSON: `state set`, `progress add`,
+  `progress set/link/decision`, `workspace add/remove`, and `link add/remove`
+  can discard comments in the particular record they rewrite. New-record
+  commands (for example `decision add` and `memory log`) do not rewrite prior
+  records. Keep important commentary in authored fields or Markdown for records
+  edited by those commands.
+
+Malformed or unsupported block syntax reports a reason and physical line number
+when available (including blank and comment lines); raw document content is
+never part of parser diagnostics. The same parser limits and unsupported
+features apply. File access and document-size failures need not have a line.
+
+### Document map
+
 | Local document | Schema | What it describes |
 | --- | --- | --- |
 | `.keel/architecture.yaml` | [architecture](../schemas/architecture.schema.json) | Observed languages, frameworks, safe relative module paths, declared dependencies, optional conservative relationships and observation coverage, generation baseline |

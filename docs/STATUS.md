@@ -17,7 +17,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F026–F030 | Paths, schemas, declared metadata drift, JSON result | `verify` lists up to three names per group of added or removed modules or packages and counts the rest. Regression tests added, coordinator run pending. |
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
-| F040–F044 | Conservative update with generated markers and conflict preservation | Tested. After reviewing all conflicts, use `keel update --keep-local` to retain manual plans and fields, refresh generated snapshots, then run `keel verify`. |
+| F040–F044 | Conservative update with generated markers and conflict preservation | Tested. After reviewing all conflicts, use `keel update --keep-local` to retain manual plans and fields, refresh generated snapshots, then run `keel verify`. If a changed generated record contains YAML comments, update stops before writing either record; unchanged comments stay intact. Local tests cover comment detection and source-free physical-line parser diagnostics. |
 | F045–F050 | JSON/Markdown export and context with best-effort masking, recent memory, resume | Tested locally; not model-specific optimization |
 | F051–F061 | Append-only memory/checkpoint, next notes, handoffs, forget marks, merge review plan | Tested local records; no Git commit/tag, destructive deletion, automatic merge, or cross-agent guarantee |
 | F062–F065 | Schema and cross-reference lint on bounded JSON/YAML data | Tested; 17 interoperable Draft 2020-12 schemas, not full YAML 1.2 |

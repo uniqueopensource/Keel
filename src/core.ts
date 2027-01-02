@@ -1,10 +1,11 @@
 import { checkToolNames } from './doctor.ts';
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { readData, writeData, readText, writeText, safePath, listFiles, serializeData, EnumerationLimitError } from "./safeio.ts";
+import { readData, writeData, readText, writeText, safePath, listFiles, serializeData, EnumerationLimitError, readDataWithComments } from "./safeio.ts";
 import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
 import { pyprojectRequirements, requirement } from "./pyproject.ts";
+import { KeelDataError } from "./yaml.ts";
 
 type Obj = Record<string, unknown>;
 type Issue = {code: string; file: string; message: string};
@@ -374,27 +375,31 @@ function validateDocument(name:string,value:unknown):Issue[]{
 }
 async function coreDocuments(root:string) {
   const docs:Record<string,Obj>=Object.create(null);
+  const commentLines:Record<string,number>=Object.create(null);
   const issues:Issue[]=[];
   for(const name of CORE){
     try {
-      const value=await readData(root,doc(name));
+      const {value,firstCommentLine}=await readDataWithComments(root,doc(name));
+      if(firstCommentLine!==undefined)commentLines[doc(name)]=firstCommentLine;
       issues.push(...validateDocument(name,value));
       if(isObj(value))docs[name]=value;
-    }catch(_){issues.push(err("document-unreadable",doc(name),"Missing, unreadable, unsafe, or unsupported JSON-compatible YAML document."));}
+    }catch(e){issues.push(err("document-unreadable",doc(name),e instanceof KeelDataError?e.message:"Missing, unreadable, unsafe, or unsupported JSON-compatible YAML document."));}
   }
   for(const file of [".keel/README.md",".keel/AGENTS.md"]){
     try{if(!(await readText(root,file)).trim())issues.push(err("schema",file,"Expected a nonempty Markdown document."));}
     catch(_){issues.push(err("document-unreadable",file,"Missing or unsafe Markdown document."));}
   }
+  let decisionFile=".keel/decisions";
   try{
     for(const path of await listFiles(root,".keel/decisions",MAX_FILES)){
       if(!/^\.keel\/decisions\/[^/]+\.ya?ml$/.test(path))continue;
+      decisionFile=path;
       const val=await readData(root,path);
       if(!isObj(val)||!["decision","context","consequence","date"].every(k=>typeof val[k]==="string")||!/^\d{4}-\d{2}-\d{2}$/.test(String(val.date)))
         issues.push(err("schema",path,"Decision requires string decision/context/consequence and ISO date."));
     }
-  }catch(_){issues.push(err("document-unreadable",".keel/decisions","Could not safely validate decision records."));}
-  return {docs,issues};
+  }catch(e){issues.push(e instanceof KeelDataError?err("document-unreadable",decisionFile,e.message):err("document-unreadable",".keel/decisions","Could not safely validate decision records."));}
+  return {docs,issues,commentLines};
 }
 function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof observation>>):string {
   const details:string[]=[];
@@ -451,7 +456,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
 }
 
 async function update(root:string,keepLocal:boolean):Promise<Obj>{
-  const {docs,issues}=await coreDocuments(root);
+  const {docs,issues,commentLines}=await coreDocuments(root);
   if(issues.length)return {ok:false,issues,changed:[],limits:LIMITS};
   const o=await observation(root);
   if(o.diagnostics.length)return {ok:false,issues:o.diagnostics,changed:[],limits:LIMITS};
@@ -487,8 +492,12 @@ async function update(root:string,keepLocal:boolean):Promise<Obj>{
   }
   const a=mergeFields(previousA,newA,["project","modules","dependencies","relationships","source_coverage"],doc("architecture"));
   const r=mergeFields(previousR,newR,["commands","env_observations"],doc("run"));
-  if(!eq(a,previousA)){await writeData(root,doc("architecture"),a,{overwrite:true});changed.push(doc("architecture"));}
-  if(!eq(r,previousR)){await writeData(root,doc("run"),r,{overwrite:true});changed.push(doc("run"));}
+  // Canonical JSON cannot retain YAML comments. Refuse the entire update before
+  // either write, including when --keep-local was requested. No-op files stay byte-identical.
+  const replacements=[{file:doc("architecture"),value:a,previous:previousA},{file:doc("run"),value:r,previous:previousR}].filter(x=>!eq(x.value,x.previous));
+  const blocked=replacements.filter(x=>commentLines[x.file]!==undefined).map(x=>err("yaml-comments",x.file,`Update would remove authored YAML comments (first comment at line ${commentLines[x.file]}). No records were written. Move or remove the comments after review, then retry.`));
+  if(blocked.length)return{ok:false,changed,issues:blocked,conflicts,...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
+  for(const replacement of replacements){await writeData(root,replacement.file,replacement.value,{overwrite:true});changed.push(replacement.file);}
   return{ok:conflicts.length===0,changed,conflicts,...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
 }
 
