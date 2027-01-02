@@ -44,6 +44,22 @@ test('errors do not echo the source or supplied data', () => {
   assert.throws(() => parseKeelData('a: "fictional-value-without-closing-quote'), e=>e instanceof Error && !e.message.includes('fictional-value'));
 });
 
+test('sequences starting at the same indent as their parent key parse like indented sequences', () => {
+  const sameIndent = parseKeelData(
+    'schema_version: 1\nowners:\n- path: main.py\n  owner: team\nextra: true\n',
+  );
+  const indented = parseKeelData(
+    'schema_version: 1\nowners:\n  - path: main.py\n    owner: team\nextra: true\n',
+  );
+  assert.deepEqual(sameIndent, indented);
+  assert.deepEqual(sameIndent, {
+    schema_version: 1,
+    owners: [{ path: 'main.py', owner: 'team' }],
+    extra: true,
+  });
+  assert.throws(() => parseKeelData('owners:\nother: 1\n'), /missing nested value/);
+});
+
 test('JSON-only mode never accepts YAML-shaped manifests or relaxed flow syntax', () => {
   for(const doc of ['name: fixture', '[web, api]', '{"a":1,"a":2}', '{"a":1,}']) {
     assert.throws(() => parseStrictJson(doc));

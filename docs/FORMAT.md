@@ -11,7 +11,8 @@ of an application release or compatibility with an external standard.
 
 Canonical writes use UTF-8 formatted JSON, an interoperable subset of YAML.
 The CLI also reads a limited, bounded block-YAML subset: indented mappings and
-sequences, compact sequence mappings, single/double quotes, comments, and flat
+sequences (including sequences whose `- ` items start at the same indent as
+their parent key), compact sequence mappings, single/double quotes, comments, and flat
 scalar flow lists. Nested flow collections require strict JSON. Dates and general
 YAML-specific implicit types remain strings. The parser rejects duplicates, merge
 keys, anchors, aliases, tags, directives, multiline scalars and multiple documents.

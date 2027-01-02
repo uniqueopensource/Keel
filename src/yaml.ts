@@ -254,20 +254,21 @@ class BlockReader {
   readonly budget = new Budget();
   constructor(lines: Line[]) { this.lines = lines; }
   next(): Line | undefined { return this.lines[this.i]; }
-  block(indent: number, depth: number): unknown {
+  block(indent: number, depth: number, stopAtSameIndentNonSequence = false): unknown {
     if (depth > MAX_DEPTH) invalid('nesting limit exceeded');
     const first = this.next();
     if (!first || first.indent !== indent) invalid('invalid indentation');
-    if (isSequence(first.text)) return this.sequence(indent, depth);
+    if (isSequence(first.text)) return this.sequence(indent, depth, stopAtSameIndentNonSequence);
     if (separator(first.text) >= 0 && !/^[\[{]/.test(first.text)) return this.mapping(indent, depth);
     this.i++;
     return scalar(first.text, depth, this.budget);
   }
-  nested(indent: number, depth: number): unknown {
+  nested(indent: number, depth: number, allowSameIndentSequence = false): unknown {
     const next = this.next();
-    if (!next || next.indent <= indent)
+    const sameIndentSeq = Boolean(next && allowSameIndentSequence && next.indent === indent && isSequence(next.text));
+    if (!next || next.indent < indent || (next.indent === indent && !sameIndentSeq))
       invalid('missing nested value; use explicit null, [] or {}');
-    return this.block(next.indent, depth);
+    return this.block(next.indent, depth, sameIndentSeq);
   }
   entry(obj: Obj, line: Line, depth: number): void {
     const sep = separator(line.text);
@@ -275,7 +276,7 @@ class BlockReader {
     const key = mapKey(line.text.slice(0, sep).trimEnd());
     if (Object.hasOwn(obj, key)) invalid('duplicate mapping key');
     const value = line.text.slice(sep + 1).trimStart();
-    assign(obj, key, value ? scalar(value, depth + 1, this.budget) : this.nested(line.indent, depth + 1));
+    assign(obj, key, value ? scalar(value, depth + 1, this.budget) : this.nested(line.indent, depth + 1, true));
   }
   mapping(indent: number, depth: number, first?: Line): Obj {
     this.budget.count(depth);
@@ -291,12 +292,12 @@ class BlockReader {
       this.entry(obj, line, depth);
     }
   }
-  sequence(indent: number, depth: number): unknown[] {
+  sequence(indent: number, depth: number, stopAtSameIndentNonSequence = false): unknown[] {
     this.budget.count(depth);
     const list: unknown[] = [];
     for (;;) {
       const line = this.next();
-      if (!line || line.indent < indent) return list;
+      if (!line || line.indent < indent || (stopAtSameIndentNonSequence && line.indent === indent && !isSequence(line.text))) return list;
       if (line.indent !== indent || !isSequence(line.text)) invalid('unexpected indentation or mixed collection');
       if (list.length >= MAX_ITEMS) invalid('sequence size limit exceeded');
       this.i++;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { coreCommand } from '../src/core.ts';
@@ -40,6 +40,32 @@ test('init small Node project emits deterministic static spec and no raw script 
  assert.match(agent,/untrusted data/);
  assert.match(agent,/actual system, developer, and user instructions first/);
  await assert.rejects(core(root,'init'),/already exists/);
+});
+
+test('init rejects oversized generated record nodes before creating .keel and can be retried',async()=>{
+ const root=await fixture();await mkdir(join(root,'src'));
+ await writeFile(join(root,'package.json'),'{}');
+ for(let i=0;i<1000;i++)await writeFile(join(root,'src',`f${i}.ts`),`import './f${(i+1)%1000}';\nimport './f${(i+2)%1000}';\n`);
+ const before=await readFile(join(root,'src','f0.ts'));
+ await assert.rejects(core(root,'init'),/data node limit exceeded/i);
+ assert.deepEqual((await readdir(root)).sort(),['package.json','src']);
+ assert.deepEqual(await readFile(join(root,'src','f0.ts')),before);
+ assert.equal((await core(root,'verify')).issues[0].code,'keel-not-initialized');
+ // Correct the generated graph size without raising the parser's data budget.
+ for(let i=0;i<1000;i++)await writeFile(join(root,'src',`f${i}.ts`),'export {};\n');
+ assert.equal((await core(root,'init')).ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.equal(arch.modules.length,1000);assert.deepEqual(arch.relationships,[]);
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('init leaves an existing .keel directory and authored record untouched',async()=>{
+ const root=await nodeFixture();await mkdir(join(root,'.keel'));
+ const original='schema_version: 1\nstatus: review\n';
+ await writeFile(join(root,'.keel','state.yaml'),original);
+ await assert.rejects(core(root,'init'),/already exists/);
+ assert.deepEqual(await readdir(join(root,'.keel')),['state.yaml']);
+ assert.equal(await readFile(join(root,'.keel','state.yaml'),'utf8'),original);
 });
 
 test('Node manifest observes additional JavaScript frameworks in sorted unique order',async()=>{
@@ -161,6 +187,29 @@ released = 2026-12-31T10:00:00+01:00
  assert.equal(warnings,undefined);
 });
 
+test('pyproject.toml names in a description, keyword or comment are not dependencies, and Poetry tables still are',async()=>{
+ const text=await pythonDependencies('[project]\nname = "x"\nversion = "1"\ndescription = "Small helpers for Django projects"\nkeywords = ["flask"]\ndependencies = ["httpx"]\n# fastapi and pytest mentioned in a comment\n');
+ assert.deepEqual(text.found,['python httpx -']);
+ assert.deepEqual(text.frameworks,[]);
+ const poetry=await pythonDependencies('[project]\nname = "x"\ndescription = "Small helpers for Django projects"\n[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nflask = { version = "^3", extras = ["async"] }\n');
+ assert.deepEqual(poetry.found,['python fastapi -','python flask -']);
+ assert.deepEqual(poetry.frameworks,['FastAPI','Flask']);
+});
+
+test('pyproject.toml PDM, Hatch and uv dependency lists are observed',async()=>{
+ const pdm=await pythonDependencies('[project]\nname = "x"\n[tool.pdm.dev-dependencies]\ntest = ["pytest>=8", "httpx>=0.27"]\n');
+ assert.deepEqual(pdm.found,['python httpx >=0.27','python pytest >=8']);
+ const hatch=await pythonDependencies('[project]\nname = "x"\n[tool.hatch.envs.default]\ndependencies = ["pytest>=8", "flask>=3"]\n');
+ assert.deepEqual(hatch.found,['python flask >=3','python pytest >=8']);
+ assert.deepEqual(hatch.frameworks,['Flask']);
+ const uv=await pythonDependencies('[project]\nname = "x"\n[tool.uv]\ndev-dependencies = ["pytest>=8"]\n');
+ assert.deepEqual(uv.found,['python pytest >=8']);
+ const build=await pythonDependencies('[build-system]\nrequires = ["setuptools>=64", "numpy>=2"]\n');
+ assert.deepEqual(build.found,['python numpy >=2','python setuptools >=64']);
+ const script=await pythonDependencies('[project]\nname = "x"\n[tool.hatch.envs.default]\ndependencies = ["pytest>=8"]\n[tool.hatch.envs.default.scripts]\ndependencies = ["make"]\n');
+ assert.deepEqual(script.found,['python pytest >=8']);
+});
+
 test('pyproject.toml of another tool keeps its known names, and a malformed one warns and keeps what was read',async()=>{
  const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
  assert.deepEqual(spaces.found,['python httpx -']);
@@ -175,37 +224,6 @@ test('pyproject.toml of another tool keeps its known names, and a malformed one 
  }
 });
 
-test('a dependency name that only appears in a description, a keyword or a comment is not one',async()=>{
- const {found,frameworks}=await pythonDependencies(`[project]
-name = "x"
-version = "1"
-description = "Small helpers for Django projects"
-keywords = ["flask"]
-dependencies = ["httpx"]
-# this comment names numpy and pandas
-[tool.poetry.dependencies]
-python = "^3.12"
-rich = "^13.9"
-`);
- assert.deepEqual(found,['python httpx -','python rich -']);
- assert.deepEqual(frameworks,[]);
-});
-
-test('a dev group names the requirements in it, not the group',async()=>{
- const {found}=await pythonDependencies(`[project]
-name = "x"
-version = "1"
-dependencies = ["httpx>=0.27"]
-[tool.pdm.dev-dependencies]
-test = ["pytest>=8"]
-lint = [
-  "ruff>=0.5",
-  "mypy",
-]
-`);
- assert.deepEqual(found,['python httpx >=0.27','python mypy -','python pytest >=8','python ruff >=0.5']);
-});
-
 test('Go fixture detects declared module dependency and plans build without execution',async()=>{
  const root=await fixture(); await writeFile(join(root,'main.go'),'package main\nfunc main(){}\n');
  await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\nrequire (\n github.com/example/widget v1.2.3\n)\n');
@@ -216,6 +234,27 @@ test('Go fixture detects declared module dependency and plans build without exec
  assert.deepEqual((await core(root,'build')).plan.argv,['go','build','./...']);
  assert.equal((await core(root,'build')).executed,false);
  assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('init and verify exclude generated directories before counting files',async t=>{
+ const root=await fixture();t.after(()=>rm(root,{recursive:true,force:true}));
+ await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\n');
+ await writeFile(join(root,'main.go'),'package main\n');
+ // A suffix that excludes a file does not exclude a directory containing source.
+ await mkdir(join(root,'docs.crt'));await writeFile(join(root,'docs.crt','note.go'),'package note\n');
+ const vendor=join(root,'vendor');await mkdir(join(vendor,'a'),{recursive:true});
+ for(let i=0;i<2100;i++)await writeFile(join(vendor,'a',`f${i}.go`),'package dep\n');
+ assert.equal((await core(root,'init')).ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(arch.modules.map((m:R)=>m.path),['docs.crt/note.go','main.go']);
+ assert.deepEqual(arch.observation.manifests,['go.mod']);
+ // A build that adds the same files in a nested ignored directory causes no drift.
+ await mkdir(join(root,'output'));await rename(vendor,join(root,'output','BuIlD'));
+ assert.equal((await core(root,'verify')).ok,true);
+ // The same ordinary files in a source directory still exhaust the inventory.
+ await rename(join(root,'output','BuIlD'),join(root,'src'));
+ const result=await core(root,'verify');assert.equal(result.ok,false);
+ assert.match(result.issues.find((i:R)=>i.code==='observation-failed')?.message??'',/2000 files.*smaller directory/i);
 });
 
 test('observed drift: added path, removed path, and changed dependency metadata',async()=>{
@@ -304,6 +343,50 @@ test('manual command conflict is visible; update does not silently overwrite',as
  const r=await core(root,'update');assert.equal(r.ok,false);assert.ok(r.conflicts.some((x:R)=>x.field==='commands.run'));
  assert.deepEqual((await readData(root,'.keel/run.yaml') as R).commands.run.argv,['node','reviewed-entry.js']);
  assert.equal((await core(root,'verify')).ok,false);
+});
+
+test('update --keep-local resolves command drift without replacing the manual plan',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'main.py'),'');
+ await core(root,'init');
+ const run=await readData(root,'.keel/run.yaml') as R;
+ const manual={argv:['python','-m','pytest','-q','tests'],source:'local plan'};
+ run.commands.test=manual;
+ await writeData(root,'.keel/run.yaml',run,{overwrite:true});
+ assert.equal((await core(root,'verify')).ok,true);
+ await writeFile(join(root,'pytest.ini'),'[pytest]\n');
+ const conflict=await core(root,'update');
+ assert.equal(conflict.conflicts[0].field,'commands.test');
+ assert.match(conflict.conflicts[0].message,/keel update --keep-local/);
+ assert.equal((await core(root,'update')).ok,false);
+ assert.ok((await core(root,'verify')).issues.some((x:R)=>x.code==='baseline-drift'));
+
+ assert.equal((await core(root,'update','--keep-local')).ok,true);
+ const kept=await readData(root,'.keel/run.yaml') as R;
+ assert.deepEqual(kept.commands.test,manual);
+ assert.deepEqual(kept.generation.snapshot.commands.test.argv,['python','-m','pytest']);
+ assert.equal((await core(root,'verify')).ok,true);
+ assert.deepEqual((await core(root,'update')).changed,[]);
+ await unlink(join(root,'pytest.ini'));
+ assert.equal((await core(root,'update')).conflicts[0].field,'commands.test');
+});
+
+test('update --keep-local refreshes the observation while preserving manual project metadata',async()=>{
+ const root=await nodeFixture();
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ arch.project.frameworks.push('Local framework');
+ await writeData(root,'.keel/architecture.yaml',arch,{overwrite:true});
+ await writeFile(join(root,'main.py'),'');
+ await assert.rejects(core(root,'update','--keep-local','extra'),/Usage: keel update/);
+ const conflict=await core(root,'update');
+ assert.equal(conflict.conflicts[0].field,'project');
+ assert.match(conflict.conflicts[0].message,/keel update --keep-local/);
+ assert.equal((await core(root,'update','--keep-local')).ok,true);
+ const kept=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(kept.project,arch.project);
+ assert.ok(kept.generation.snapshot.project.languages.includes('Python'));
+ assert.equal((await core(root,'verify')).ok,true);
 });
 
 test('query/export source attribution and no invention for semantic question',async()=>{
@@ -436,6 +519,55 @@ test('Yarn install plans protect existing locks using static version or format e
  }
 });
 
+test('bun.lock and bun.lockb select Bun plans and keep lockfile bytes untouched',async()=>{
+ for(const [lock,body] of [
+  ['bun.lock','# bun lockfile\n'],
+  ['bun.lockb',Buffer.from([0x00,0xff,0xfe,0x62,0x75,0x6e,0x0d,0x0a])],
+ ] as const){
+  const root=await fixture(),original=Buffer.isBuffer(body)?body:Buffer.from(body);
+  await writeFile(join(root,'package.json'),JSON.stringify({scripts:{start:'not executed',test:'not executed',build:'not executed'}}));
+  await writeFile(join(root,lock),original);
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);assert.equal(init.warnings,undefined);
+  assert.deepEqual(run.commands.install.argv,['bun','install','--frozen-lockfile']);
+  assert.equal(run.commands.install.review_required,true);
+  assert.deepEqual(run.commands.test.argv,['bun','run','test']);
+  assert.deepEqual(run.commands.run.argv,['bun','run','start']);
+  assert.deepEqual(run.commands.build.argv,['bun','run','build']);
+  assert.deepEqual(await readFile(join(root,lock)),original);
+  assert.deepEqual((await core(root,'test')).plan.argv,['bun','run','test']);
+  assert.equal((await core(root,'test')).executed,false);
+  assert.equal((await core(root,'verify')).ok,true);
+  const doctor=await core(root,'doctor');
+  assert.deepEqual(doctor.required_tools,['bun']);
+  assert.equal(doctor.tool_availability.length,1);
+  assert.equal(doctor.tool_availability[0].tool,'bun');
+  assert.ok(['present','not-found'].includes(doctor.tool_availability[0].status));
+  assert.doesNotMatch(JSON.stringify(run),/not executed/);
+ }
+});
+
+test('bun lockfiles and packageManager precedence stay consistent with conflict warnings',async()=>{
+ for(const [field,locks,expected,warn] of [
+  [null,['bun.lock','package-lock.json'],['bun','install','--frozen-lockfile'],false],
+  [null,['bun.lock','bun.lockb'],['bun','install','--frozen-lockfile'],false],
+  ['bun@1.2.3',['bun.lock'],['bun','install','--frozen-lockfile'],false],
+  ['bun@1.2.3',[],['bun','install'],false],
+  ['bun@1.2.3',['bun.lock','package-lock.json'],['bun','install','--frozen-lockfile'],true],
+  ['npm@11.0.0',['bun.lock','package-lock.json'],['npm','ci'],true],
+ ] as const){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({...(field?{packageManager:field}:{}),scripts:{test:'not executed'}}));
+  for(const lock of locks)await writeFile(join(root,lock),'');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);
+  assert.deepEqual(run.commands.install.argv,expected);
+  assert.equal((init.warnings??[]).some((x:R)=>x.code==='package-manager-conflict'),warn);
+  assert.deepEqual((await core(root,'test')).plan.argv,expected[0]==='bun'?['bun','run','test']:['npm','run','test']);
+  assert.equal((await core(root,'verify')).ok,true);
+ }
+});
+
 test('unknown or malformed explicit managers produce no Node plan or raw value; absent fields keep existing behavior',async()=>{
  for(const value of ['unsupported@1.0.0','npm@https://example.invalid/SYNTHETIC_PRIVATE','pnpm',null,42]){
   const root=await fixture();
@@ -454,4 +586,76 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
   const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
   assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
  }
+});
+
+test('resume and context show accepted notes up to 4000 chars and still omit longer or secret-like text',async()=>{
+ const root=await nodeFixture();await core(root,'init');
+ const longNote='handoff detail '.repeat(170).trim();
+ assert.ok(longNote.length>2000 && longNote.length<=4000);
+ await memoryCommand(root,['handoff','next-agent',longNote]);
+ await memoryCommand(root,['memory','log',longNote]);
+ const resume=await core(root,'resume');
+ const context=await core(root,'context');
+ assert.equal(resume.recent_memory.handoffs[0].note,longNote);
+ assert.equal(resume.recent_memory.notes[0].note,longNote);
+ assert.equal(context.recent_memory.handoffs[0].note,longNote);
+ const state=await readData(root,'.keel/state.yaml') as R;
+ state.summary='x'.repeat(4001);
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'resume')).state.summary,'[omitted: long text]');
+ const secretLike=`${'pass'+'word'}=${'syn'+'thetic'}`;
+ state.summary=`${'a'.repeat(1200)} ${secretLike}`;
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'resume')).state.summary,'[omitted: potentially sensitive text]');
+ state.summary=secretLike;
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'context')).state.summary,'[omitted: potentially sensitive text]');
+});
+test('a context limit keeps the most important parts first and names the ones it leaves out',async()=>{
+ const root=await nodeFixture();
+ assert.equal((await core(root,'init')).ok,true);
+ const shape=['ok','untrusted_reference','mode','agent','source_files','project','state','progress','command_plans','conventions','observed_environment_references','source_coverage','recent_memory','next'];
+ const parts=shape.slice(5,-1);
+ // The limit counts the characters the CLI prints, so measure the same indented text.
+ const chars=(value:unknown)=>JSON.stringify(value,null,2).length;
+ const all=await core(root,'context');
+ // Without a limit the parts are unchanged, only read most important first, and nothing is left out.
+ assert.deepEqual(Object.keys(all),shape);
+ assert.equal(all.limit,undefined);assert.equal(all.omitted,undefined);
+ const full=chars(all);
+
+ // With room to spare every part is present and no part is reported as missing.
+ const roomy=await core(root,'context','--for-agent','helper','--limit',String(full*2));
+ assert.equal(roomy.agent,'helper');
+ assert.deepEqual(roomy.omitted,[]);
+ for(const key of parts)assert.ok(Object.hasOwn(roomy,key),key);
+
+ const limit=Math.floor(full/2);
+ const narrow=await core(root,'context','--limit',String(limit));
+ assert.ok(chars(narrow)<=limit);
+ const kept=parts.filter(key=>!narrow.omitted.includes(key));
+ assert.ok(kept.length>0&&narrow.omitted.length>0);
+ // What stays is a leading run, so the cut only ever removes the least important tail.
+ assert.deepEqual(kept,parts.slice(0,kept.length));
+ assert.equal(kept[0],'project');
+ assert.ok(narrow.omitted.includes('recent_memory'));
+ for(const key of parts)assert.equal(Object.hasOwn(narrow,key),kept.includes(key),key);
+ // The parts that went are said out loud, with where they can still be read.
+ assert.ok(narrow.next.includes('omitted')&&narrow.next.includes('source_files'));
+
+ // The fixed fields have a size of their own; a limit below it cannot be honoured, so it is refused.
+ const refused=await core(root,'context','--limit','1').then(()=>'',(e:Error)=>e.message);
+ const floor=Number(/at least (\d+) characters/.exec(refused)?.[1]);
+ assert.ok(floor>0&&floor<full,refused);
+ const frame=await core(root,'context','--limit',String(floor));
+ assert.equal(chars(frame),floor);
+ assert.deepEqual(frame.omitted,parts);
+ for(const key of parts)assert.ok(!Object.hasOwn(frame,key),key);
+ await assert.rejects(core(root,'context','--limit',String(floor-1)),/a limit must be at least \d+ characters/);
+
+ const usage=(name:string)=>(e:Error)=>e.message.startsWith(`Usage: keel ${name}`);
+ for(const args of [['--limit','0'],['--limit','12abc'],['--limit'],['--limit','500','--limit','600'],['--limit','500','--for-agent','a','--for-agent','b']])
+  await assert.rejects(core(root,'context',...args),usage('context'));
+ // A limit narrows the context for an agent, not the shorter resume report.
+ await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
 });

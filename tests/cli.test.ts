@@ -39,3 +39,13 @@ test('unrelated and unsafe unknown commands retain a generic error without echoi
     assert.equal(result.stderr,'Unknown or unavailable command. Use --help.\n');
   }
 });
+test('dependency records do not depend on the machine language',async()=>{
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({name:'locale-fixture',dependencies:{chalk:'5.0.0',commander:'12.0.0',dotenv:'16.0.0',express:'5.0.0'}}));
+  const czech={...process.env,LC_ALL:'cs_CZ.UTF-8',LANG:'cs_CZ.UTF-8'};
+  const english={...process.env,LC_ALL:'en_US.UTF-8',LANG:'en_US.UTF-8'};
+  const init=await exec(process.execPath,[cli,'--root',root,'--json','init'],{timeout:10000,env:czech});
+  assert.equal(JSON.parse(init.stdout).ok,true);
+  const verify=await exec(process.execPath,[cli,'--root',root,'--json','verify'],{timeout:10000,env:english});
+  assert.equal(JSON.parse(verify.stdout).ok,true);
+});

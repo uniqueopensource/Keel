@@ -4,3 +4,28 @@ test('explicit progress task changes and links preserve authored fields',async()
 test('decision records are append-only, validated and linkable',async()=>{const r=await make();await journalCommand(r,['decision','add','d1','Use plain text','Local collaboration','Easy review','2026-12-24']);await journalCommand(r,['progress','add','first','Review code']);await journalCommand(r,['progress','decision','first','d1']);const record:any=await journalCommand(r,['decision','show','d1']);assert.equal(record.data.decision,'Use plain text');await assert.rejects(journalCommand(r,['decision','add','d1','Replace','x','x','2026-12-24']));await assert.rejects(journalCommand(r,['decision','add','d2','Review','x','x','2026-02-31']));assert.equal((await coreCommand(r,['verify']) as any).ok,true);});
 test('state is explicit user-reported, not verified',async()=>{const r=await make();await journalCommand(r,['state','set','review','Awaiting a human review']);const d:any=await readData(r,'.keel/state.yaml');assert.equal(d.verified,false);assert.equal(d.provenance,'user-reported');assert.equal(d.status,'review');});
 test('reject traversal symlink and credential-like records',async()=>{const r=await make();await journalCommand(r,['progress','add','t1','Task']);const outside=await mkdtemp(join(tmpdir(),'keel-journal-outside-'));await writeFile(join(outside,'synthetic'),'fictional');await symlink(outside,join(r,'outside'),'dir');await assert.rejects(journalCommand(r,['progress','link','t1','outside/synthetic']));await assert.rejects(journalCommand(r,['progress','link','t1','../escape']));await assert.rejects(journalCommand(r,['decision','add','d1','password=fictional123','Context','Result','2026-12-24']));});
+test('decision IDs starting with digits and .yml files are added, listed, shown and linked',async()=>{
+ const r=await make();
+ await journalCommand(r,['decision','add','0001-use-postgres','Use Postgres','Persistence','Single DB','2026-12-24']);
+ await journalCommand(r,['decision','add','0002-next','Next step','Planning','Follow-up','2026-12-24']);
+ await writeData(r,'.keel/decisions/0003-legacy.yml',{schema_version:1,decision:'Legacy decision',context:'Old format',consequence:'Still readable',date:'2026-12-24',provenance:'user-reported'});
+ const listed:any=await journalCommand(r,['decision','list']);
+ assert.deepEqual(listed.paths,['.keel/decisions/0001-use-postgres.yaml','.keel/decisions/0002-next.yaml','.keel/decisions/0003-legacy.yml']);
+ const shownNum:any=await journalCommand(r,['decision','show','0001-use-postgres']);
+ assert.equal(shownNum.source,'.keel/decisions/0001-use-postgres.yaml');
+ assert.equal(shownNum.data.decision,'Use Postgres');
+ const shownYml:any=await journalCommand(r,['decision','show','0003-legacy']);
+ assert.equal(shownYml.source,'.keel/decisions/0003-legacy.yml');
+ assert.equal(shownYml.data.decision,'Legacy decision');
+ await assert.rejects(journalCommand(r,['decision','add','0003-legacy','Dup','x','x','2026-12-24']));
+ await journalCommand(r,['progress','add','task-1','Link ADRs']);
+ await journalCommand(r,['progress','decision','task-1','0001-use-postgres']);
+ await journalCommand(r,['progress','decision','task-1','0003-legacy']);
+ const prog:any=await readData(r,'.keel/progress.yaml');
+ assert.deepEqual(prog.tasks[0].decisions,['.keel/decisions/0001-use-postgres.yaml','.keel/decisions/0003-legacy.yml']);
+ await assert.rejects(journalCommand(r,['decision','add','Upper','x','x','x','2026-12-24']));
+ await assert.rejects(journalCommand(r,['decision','add','con','x','x','x','2026-12-24']));
+ await assert.rejects(journalCommand(r,['decision','add','nul','x','x','x','2026-12-24']));
+ await assert.rejects(journalCommand(r,['decision','add','../escape','x','x','x','2026-12-24']));
+ assert.equal((await coreCommand(r,['lint']) as any).ok,true);
+});

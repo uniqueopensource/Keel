@@ -36,7 +36,7 @@ type EvalRecord = {
 const MEM = '.keel/memory';
 const EVAL = '.keel/evals';
 const MAX_FILES = 1000;
-const MAX_TEXT = 4000;
+export const MAX_TEXT = 4000;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SECRET_PATTERNS = [
   /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/i,
