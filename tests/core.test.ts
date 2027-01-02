@@ -130,18 +130,22 @@ test('requirements.txt lines with extras, a local version, a marker or hashes ar
   'tomli==2.0.1; python_version < "3.11"',
   'numpy==2.1.0 \\',
   '    --hash=sha256:0000000000000000000000000000000000000000000000000000000000000000',
+  'inline==1.2.3 --hash=sha256:1111111111111111111111111111111111111111111111111111111111111111',
+  'continued \\',
+  '    ==2.3.4',
   '',
   '# a comment that names django',
   '-r other.txt',
   '-e .',
   './local-package',
+  'pkg-1.0-py3-none-any.whl',
   'https://example.invalid/pkg-1.0.whl',
  ].join('\n'));
  assert.equal((await core(root,'init')).ok,true);
  const arch=await readData(root,'.keel/architecture.yaml') as R;
  assert.deepEqual(arch.dependencies.map((d:R)=>`${d.name} ${d.constraint??'-'}`),[
   // A local or post version (`2.4.0+cu121`, `2.9.0.post0`) names its package; its constraint is not kept.
-  'fastapi ==0.115.0','numpy ==2.1.0','python-dateutil -','tomli ==2.0.1','torch -',
+  'continued ==2.3.4','fastapi ==0.115.0','inline ==1.2.3','numpy ==2.1.0','python-dateutil -','tomli ==2.0.1','torch -',
  ]);
  assert.deepEqual(arch.project.frameworks,['FastAPI']);
  assert.equal((await core(root,'verify')).ok,true);

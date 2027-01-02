@@ -241,11 +241,23 @@ async function observation(root:string) {
         if(requirements.length>256*1024)throw new Error("manifest too long");
         // Only literal PEP 508-style names and simple version declarations, never direct URL/include/options/value records.
         // A requirement may carry extras, a marker or a local version, and a hashed one is continued over lines.
+        let pending="";
         for(const raw of requirements.split(/\r?\n/)){
-          const line=raw.replace(/(?:^|\s)#.*$/,"").trim().replace(/\\$/,"").trim();
-          if(!line||line.startsWith("-"))continue;
+          const stripped=raw.replace(/(?:^|\s)#.*$/,"").trim();
+          const joined=pending?`${pending} ${stripped}`.trim():stripped;
+          if(joined.endsWith("\\")){pending=joined.slice(0,-1).trim();continue;}
+          pending="";
+          const line=joined.replace(/\s+--hash(?:=|\s+)\S+/g,"").trim();
+          if(!line||line.startsWith("-")||/\.whl$/i.test(line))continue;
           const found=requirement(line);
           if(found)pushPython(found.name,found.constraint);
+        }
+        if(pending){
+          const line=pending.replace(/\s+--hash(?:=|\s+)\S+/g,"").trim();
+          if(line&&!line.startsWith("-")&&!/\.whl$/i.test(line)){
+            const found=requirement(line);
+            if(found)pushPython(found.name,found.constraint);
+          }
         }
       }catch(_){diagnostics.push(err("manifest-unreadable","requirements.txt","Manifest could not be inspected; Python dependency observations are incomplete."));}
     }
