@@ -236,6 +236,67 @@ test('Go fixture detects declared module dependency and plans build without exec
  assert.equal((await core(root,'verify')).ok,true);
 });
 
+const WEB_PROJECT=`<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <!-- <PackageReference Include="Left.Out" Version="1.0.0" /> -->
+    <PackageReference Include="Serilog" Version="4.0.1" />
+    <PackageReference Include='Dapper' Version='2.1.35' Condition="'$(A)' > '1'" />
+    <PackageReference Include="Npgsql">
+      <Version>8.0.3</Version>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Central" />
+    <PackageReference Include="Calculated" Version="$(SomeVersion)" />
+    <PackageReference Include="$(SomeName)" Version="1.0.0" />
+    <PackageReference Update="Updated" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+`;
+const TEST_PROJECT='<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="xunit" Version="2.9.0"/></ItemGroup></Project>\n';
+const argv=(run:R)=>Object.fromEntries(['install','build','test','run'].map(k=>[k,run.commands[k]?.argv??null]));
+
+test('C# fixture detects modules, packages and commands without execution',async()=>{
+ const root=await fixture();await writeFile(join(root,'App.csproj'),WEB_PROJECT);await writeFile(join(root,'Program.cs'),'Console.WriteLine();\n');
+ await mkdir(join(root,'Data'));await writeFile(join(root,'Data','Store.cs'),'class Store {}\n');
+ // What a build writes is not the project's own code.
+ await mkdir(join(root,'obj','Debug'),{recursive:true});await writeFile(join(root,'obj','Debug','App.AssemblyInfo.cs'),'// generated\n');
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R,run=await readData(root,'.keel/run.yaml') as R;
+ assert.deepEqual(arch.project,{languages:['C#'],frameworks:['ASP.NET Core']});
+ assert.deepEqual(arch.modules.map((m:R)=>[m.path,m.language,m.entry_point]),[['Data/Store.cs','C#',false],['Program.cs','C#',true]]);
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['nuget','Calculated',undefined],['nuget','Central',undefined],['nuget','Dapper','2.1.35'],['nuget','Npgsql','8.0.3'],['nuget','Serilog','4.0.1']]);
+ assert.deepEqual(arch.observation.manifests,['App.csproj']);
+ assert.deepEqual(argv(run),{install:['dotnet','restore'],build:['dotnet','build'],test:['dotnet','test'],run:['dotnet','run']});
+ assert.equal((await core(root,'build')).executed,false);
+ assert.equal((await core(root,'verify')).ok,true);
+ await writeFile(join(root,'App.csproj'),WEB_PROJECT.replace('Serilog','NLog'));
+ const drift=(await core(root,'verify')).issues.find((i:R)=>i.code==='observed-drift');
+ assert.match(drift.message,/nuget:NLog/);assert.match(drift.message,/nuget:Serilog/);
+});
+
+test('C# commands name the solution or project only when it is clear which one',async()=>{
+ const planned=async(files:Record<string,string>)=>{
+  const root=await fixture();
+  for(const [path,text] of Object.entries(files)){await mkdir(join(root,path,'..'),{recursive:true});await writeFile(join(root,path),text);}
+  await core(root,'init');assert.equal((await core(root,'verify')).ok,true);
+  return argv(await readData(root,'.keel/run.yaml') as R);
+ };
+ const all=(...args:string[])=>({install:['dotnet','restore',...args],build:['dotnet','build',...args],test:['dotnet','test',...args]});
+ const app='src/App/App.csproj',tests='tests/App.Tests/App.Tests.csproj';
+ const start=['dotnet','run','--project',app];
+ // The usual layout: one solution at the top, with projects in folders.
+ assert.deepEqual(await planned({'App.sln':'',[app]:WEB_PROJECT,[tests]:TEST_PROJECT}),{...all(),run:start});
+ // `dotnet build` stops when a folder holds a solution and a project, so the solution is named.
+ assert.deepEqual(await planned({'App.slnx':'','App.csproj':WEB_PROJECT}),{...all('App.slnx'),run:['dotnet','run']});
+ assert.deepEqual(await planned({[app]:WEB_PROJECT}),{...all(app),run:start});
+ // Several projects and no solution: no guess which one to build.
+ assert.deepEqual(await planned({[app]:WEB_PROJECT,[tests]:TEST_PROJECT}),{install:null,build:null,test:null,run:start});
+ // A library cannot be started, and two apps are no clear choice.
+ assert.equal((await planned({'Lib.csproj':TEST_PROJECT})).run,null);
+ assert.equal((await planned({'App.sln':'','a/A.csproj':WEB_PROJECT,'b/B.csproj':'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>'})).run,null);
+});
+
 test('init and verify exclude generated directories before counting files',async t=>{
  const root=await fixture();t.after(()=>rm(root,{recursive:true,force:true}));
  await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\n');

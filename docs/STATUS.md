@@ -8,7 +8,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 | Feature IDs | Current scope | Qualification |
 |---|---|---|
-| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Repository observation skips ignored directories such as `vendor` and `build` before applying the 2,000-file limit; inspected directory entries remain bounded at 20,000. Locally tested; explicit Go `// indirect` requirements carry an optional `indirect: true` flag; not universal detection. From `pyproject.toml` the names and versions in `project.dependencies`, `project.optional-dependencies` and `dependency-groups` are read, a URL is never recorded and a path is left out; elsewhere in that file, such as in Poetry tables, only six known names are found |
+| F001–F003 | Bounded Python, Node, Go, C# file/manifest observations and heuristics | Repository observation skips ignored directories such as `vendor` and `build` before applying the 2,000-file limit; inspected directory entries remain bounded at 20,000. Locally tested; explicit Go `// indirect` requirements carry an optional `indirect: true` flag; not universal detection. From `pyproject.toml` the names and versions in `project.dependencies`, `project.optional-dependencies` and `dependency-groups` are read, a URL is never recorded and a path is left out; elsewhere in that file, such as in Poetry tables, only six known names are found. Up to 64 `.csproj` files are read as text for their `PackageReference` names and versions; MSBuild is never run, so calculated values, `Directory.Packages.props` and imported files are not followed, and C# imports are not observed |
 | F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager (npm, pnpm, yarn or bun) takes priority, otherwise bun.lock/bun.lockb select Bun with a frozen install flag when present; conflicts reported and unsupported declarations omit Node plans; Yarn locks use a frozen install flag from the declared major or lockfile format, with a compatibility flag when unknown; bun is among the fixed executable names doctor checks; no command execution |
 | F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, bare literal CommonJS require calls, [path aliases from `tsconfig.json`](FORMAT.md#local-typescript-path-aliases), [Python import lists and relative submodules](FORMAT.md#local-python-imports) with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports), in JS/TS files with divisions, regular expressions, templates and JSX; no external service inference, values, or semantic parser |
 | F009–F012 | Architecture, run, conventions, owner metadata | Local generation; `init` validates generated records before writes and allows a retry after correcting invalid metadata; filesystem interruptions remain non-transactional; no Git blame identity verification |
@@ -37,7 +37,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F113–F117 | Typed policy listing, definition, validation | Tested; no unrestricted rule runtime |
 | F118 | Ownership, paths, drift, explicit synthetic marker detection | Partial; no general secret/license audit or compliance certification |
 | F119–F123 | Bundled catalog browse and explicit local install | 23 local entries; copy bundled starter or review-only playbook, no remote Hub/publish/HTTP |
-| F124–F127 | Built-in heuristic Python/Node/Go observations | Tested; extensible adapter interface/tree-sitter not implemented |
+| F124–F127 | Built-in heuristic Python/Node/Go/C# observations | Tested; extensible adapter interface/tree-sitter not implemented |
 | F128–F135 | Local read-only CI script and inactive reviewed workflow sample | Local verify passes; no hosted Action/App/badge publication |
 | F136 | Plain Markdown reference guidance | Generated and tested |
 | F137–F139 | Automatic agent loading, MCP/HTTP | Not implemented or verified |
@@ -47,7 +47,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 ## Definition-of-done evidence
 
-- Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
+- Python, Node, Go and C# fixtures initialize and verify locally; ten starters all initialize.
 - Node import observation resolves explicit `.js`, `.mjs` and `.cjs` paths to a unique compatible TypeScript source when the exact file is absent; ambiguous matches are omitted.
 - Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.

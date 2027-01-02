@@ -5,6 +5,7 @@ import { readData, writeData, readText, writeText, safePath, listFiles, serializ
 import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
 import { pyprojectRequirements, requirement } from "./pyproject.ts";
+import { MAX_PROJECT_FILES, dotnetTarget, readProject } from "./dotnet.ts";
 
 type Obj = Record<string, unknown>;
 type Issue = {code: string; file: string; message: string};
@@ -100,10 +101,12 @@ function language(path:string):string|undefined {
   if(/\.[cm]?tsx?$/i.test(path))return "TypeScript";
   if(/\.[cm]?jsx?$/i.test(path))return "JavaScript";
   if(/\.go$/i.test(path))return "Go";
+  // A .NET build writes C# files of its own into obj/, and some tools into bin/.
+  if(/\.cs$/i.test(path)&&!/(?:^|\/)(?:obj|bin)\//i.test(path))return "C#";
   return undefined;
 }
 function isEntry(path:string):boolean {
-  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
+  return /(?:^|\/)(?:main\.go|Program\.cs|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
 function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
@@ -274,6 +277,34 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
+  const projects=files.filter(p=>/\.csproj$/i.test(p)&&!/(?:^|\/)(?:obj|bin)\//i.test(p));
+  if(projects.length){
+    languages.add("C#");
+    const read=projects.slice(0,MAX_PROJECT_FILES),runnable:string[]=[];
+    manifests.push(...read);
+    if(projects.length>read.length)warnings.push(err("manifest-incomplete",".",`Only the first ${MAX_PROJECT_FILES} of ${projects.length} C# project files were read; C# dependency observations may be incomplete.`));
+    for(const path of read){
+      try{
+        const text=await readText(root,path);
+        if(text.length>256*1024)throw new Error("manifest too long");
+        const project=readProject(text);
+        for(const {name,version} of project.packages)pushDep(name,"nuget",version);
+        if(project.web)frameworks.push("ASP.NET Core");
+        if(project.runnable)runnable.push(path);
+      }catch(_){diagnostics.push(err("manifest-unreadable",path,"Manifest could not be inspected; C# dependency observations are incomplete."));}
+    }
+    const target=dotnetTarget(files,projects);
+    if(target){
+      const args=target.explicit?[target.path]:[],source=`${target.path} presence`;
+      if(!commands.install)commands.install=buildCommand(["dotnet","restore",...args],source);
+      if(!commands.build)commands.build=buildCommand(["dotnet","build",...args],source);
+      if(!commands.test)commands.test=buildCommand(["dotnet","test",...args],source);
+    }
+    if(!commands.run&&runnable.length===1&&projects.length===read.length){
+      const alone=projects.filter(p=>!p.includes("/")).length===1&&!runnable[0].includes("/");
+      commands.run=buildCommand(["dotnet","run",...(alone?[]:["--project",runnable[0]])],`${runnable[0]} is the only project that can be started`);
+    }
+  }
   dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
   const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
@@ -413,7 +444,7 @@ function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof ob
   }
   if(Array.isArray(baseline.dependencies)){
     const before=new Set<string>(baseline.dependencies.flatMap(d=>
-      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go")
+      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go"||d.ecosystem==="nuget")
         ?[`${d.ecosystem}:${d.name}`]:[]));
     const after=new Set(current.dependencies.map(d=>`${d.ecosystem}:${d.name}`));
     describe("Added packages",after,before);
