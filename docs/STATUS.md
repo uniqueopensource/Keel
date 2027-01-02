@@ -51,6 +51,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 - Node import observation resolves explicit `.js`, `.mjs` and `.cjs` paths to a unique compatible TypeScript source when the exact file is absent; ambiguous matches are omitted.
 - Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
+- Plain terminal initialization reports observed languages, frameworks, source count, warnings and next commands. Redirected output and `--json` retain the structured result; `--quiet`, `--verbose` and template initialization retain their existing output behavior.
 - Three workspace members tested with one deliberately drifted member.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.
 - Portable compiled CLI extracts and runs from a clean folder, with repeated archive hashes matching. Tests check that `keel --version` prints the same version in the source and extracted CLIs. Removed runtime TypeScript requirement; Node 20/22 compatibility smoke tested on all six hosted native platforms.
