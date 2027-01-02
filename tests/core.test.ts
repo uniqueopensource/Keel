@@ -659,3 +659,56 @@ test('a context limit keeps the most important parts first and names the ones it
  // A limit narrows the context for an agent, not the shorter resume report.
  await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
 });
+
+test('Rust fixture detects Cargo dependencies, frameworks, entry points and Cargo plans without execution',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'keel-rust-'));
+ await mkdir(join(root,'src'),{recursive:true});
+ await writeFile(join(root,'src','main.rs'),'fn main() { println!("hi"); }\n');
+ await writeFile(join(root,'src','lib.rs'),'pub fn greet() {}\n');
+ await writeFile(join(root,'Cargo.toml'),[
+  '[package]',
+  'name = "demo"',
+  'version = "0.1.0"',
+  '',
+  '[dependencies]',
+  'axum = "0.7" # web framework',
+  'serde = { version = "1.0", features = ["derive"] }',
+  'local-helper = { path = "../local-helper" }',
+  '',
+  '[dev-dependencies]',
+  'tokio = { version = "1.40", features = ["full"] }',
+  '',
+  '[package.metadata]',
+  'not-a-dep = "9.9"',
+ ].join('\n')+'\n');
+ const init=await core(root,'init');
+ assert.equal(init.ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.ok(arch.project.languages.includes('Rust'));
+ assert.ok(arch.project.frameworks.includes('Axum'));
+ assert.ok(arch.project.frameworks.includes('Tokio'));
+ assert.ok(arch.modules.some((m:R)=>m.path==='src/main.rs'&&m.language==='Rust'&&m.entry_point===true));
+ assert.ok(arch.modules.some((m:R)=>m.path==='src/lib.rs'&&m.language==='Rust'&&m.entry_point===true));
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['cargo','axum','0.7'],
+  ['cargo','local-helper',undefined],
+  ['cargo','serde','1.0'],
+  ['cargo','tokio','1.40'],
+ ]);
+ const run=await readData(root,'.keel/run.yaml') as R;
+ assert.deepEqual(run.commands.build.argv,['cargo','build']);
+ assert.deepEqual(run.commands.test.argv,['cargo','test']);
+ assert.deepEqual(run.commands.run.argv,['cargo','run']);
+ assert.equal((await core(root,'verify')).ok,true);
+ await writeFile(join(root,'Cargo.toml'),[
+  '[package]',
+  'name = "demo"',
+  'version = "0.1.0"',
+  '[dependencies]',
+  'axum = "0.7"',
+  'anyhow = "1.0"',
+ ].join('\n')+'\n');
+ const drift=await core(root,'verify');
+ assert.equal(drift.ok,false);
+ assert.match(drift.issues.find((i:R)=>i.code==='observed-drift').message,/cargo:anyhow/);
+});

@@ -100,10 +100,11 @@ function language(path:string):string|undefined {
   if(/\.[cm]?tsx?$/i.test(path))return "TypeScript";
   if(/\.[cm]?jsx?$/i.test(path))return "JavaScript";
   if(/\.go$/i.test(path))return "Go";
+  if(/\.rs$/i.test(path))return "Rust";
   return undefined;
 }
 function isEntry(path:string):boolean {
-  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
+  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|main\.rs|lib\.rs|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
 function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
@@ -274,6 +275,54 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
+  if(set.has("Cargo.toml")){
+    languages.add("Rust"); manifests.push("Cargo.toml");
+    const rustFrameworks=new Map([["actix-web","Actix Web"],["axum","Axum"],["rocket","Rocket"],["tokio","Tokio"],["warp","Warp"],["tauri","Tauri"]]);
+    try{
+      const cargo=await readText(root,"Cargo.toml");
+      if(cargo.length>256*1024)throw new Error("manifest too long");
+      const stripTomlComment=(line:string)=>{
+        let quote:string|null=null;
+        for(let i=0;i<line.length;i++){
+          const ch=line[i];
+          if(quote){if(ch===quote&&line[i-1]!=="\\")quote=null;continue;}
+          if(ch==='"'||ch==="'"){quote=ch;continue;}
+          if(ch==="#")return line.slice(0,i);
+        }
+        return line;
+      };
+      let inDeps=false;
+      for(const raw of cargo.split(/\r?\n/)){
+        const line=stripTomlComment(raw).trim();
+        if(!line)continue;
+        const header=/^\[([^\]]+)\]$/.exec(line);
+        if(header){
+          const sec=header[1].trim();
+          inDeps=["dependencies","dev-dependencies","build-dependencies","workspace.dependencies"].includes(sec);
+          continue;
+        }
+        if(!inDeps)continue;
+        const entry=/^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(line);
+        if(!entry)continue;
+        const name=entry[1];
+        const rhs=entry[2].trim();
+        if(!depName(name))continue;
+        let constraint:string|undefined;
+        const strMatch=/^["']([^"']+)["']$/.exec(rhs);
+        if(strMatch){constraint=strMatch[1];}
+        else if(rhs.startsWith("{")&&rhs.endsWith("}")){
+          const verMatch=/\bversion\s*=\s*["']([^"']+)["']/.exec(rhs);
+          if(verMatch)constraint=verMatch[1];
+        }else continue;
+        pushDep(name,"cargo",constraint);
+        const fw=rustFrameworks.get(name.toLowerCase());
+        if(fw)frameworks.push(fw);
+      }
+    }catch(_){diagnostics.push(err("manifest-unreadable","Cargo.toml","Manifest could not be inspected; Rust dependency observations are incomplete."));}
+    if(!commands.build)commands.build=buildCommand(["cargo","build"],"Cargo.toml presence");
+    if(!commands.test)commands.test=buildCommand(["cargo","test"],"Cargo.toml presence");
+    if(!commands.run&&(set.has("src/main.rs")||set.has("main.rs")))commands.run=buildCommand(["cargo","run"],"Cargo.toml and Rust binary entry point");
+  }
   dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
   const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
@@ -413,7 +462,7 @@ function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof ob
   }
   if(Array.isArray(baseline.dependencies)){
     const before=new Set<string>(baseline.dependencies.flatMap(d=>
-      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go")
+      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go"||d.ecosystem==="cargo")
         ?[`${d.ecosystem}:${d.name}`]:[]));
     const after=new Set(current.dependencies.map(d=>`${d.ecosystem}:${d.name}`));
     describe("Added packages",after,before);
