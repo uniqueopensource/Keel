@@ -295,16 +295,80 @@ function generatedRun(o:Awaited<ReturnType<typeof observation>>):Obj {
 function baseConfig(o:Awaited<ReturnType<typeof observation>>):Obj {
   return {schema_version:VERSION,format:"json-compatible-yaml",adapters:o.project.languages.map(x=>x.toLowerCase())};
 }
+const CODEOWNERS_PATHS = ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"] as const;
+const MAX_CODEOWNERS_BYTES = 256 * 1024;
+type CodeownersResult = {
+  owners: Array<{path: string; owner: string}>;
+  unconverted: string[];
+};
+export function parseCodeowners(text: string): CodeownersResult {
+  const byPath = new Map<string, string>();
+  const unconverted: string[] = [];
+  for(const raw of text.split(/\r?\n/)){
+    const line = raw.trim();
+    if(!line || line.startsWith("#")) continue;
+    const parts = line.split(/\s+/);
+    const pattern = parts[0] ?? "";
+    const rawOwners = parts.slice(1);
+    const safePattern = maskText(pattern);
+    if(!rawOwners.length || /[*?[\]!\\]/.test(pattern)){
+      unconverted.push(safePattern);
+      continue;
+    }
+    const normalized = pattern.replace(/^\/+/, "").replace(/\/+$/, "");
+    const owner = rawOwners.join(" ").trim();
+    if(!normalized || !cleanPath(normalized) || !owner || owner.length > 240 || isSecretLike(owner) || /[\x00-\x1f\x7f]/.test(owner)){
+      unconverted.push(safePattern);
+      continue;
+    }
+    byPath.set(normalized, owner);
+  }
+  const owners = [...byPath.entries()]
+    .sort((a,b) => a[0].localeCompare(b[0], "en"))
+    .map(([path, owner]) => ({path, owner}));
+  return {owners, unconverted};
+}
+async function readCodeowners(root: string): Promise<{file: string | null; owners: Array<{path: string; owner: string}>; warnings: Issue[]}> {
+  for(const candidate of CODEOWNERS_PATHS){
+    if(!(await pathExists(root, candidate))) continue;
+    let text: string;
+    try{
+      text = await readText(root, candidate);
+      if(text.length > MAX_CODEOWNERS_BYTES) throw new Error("CODEOWNERS too long");
+    }catch(_){
+      return {file: candidate, owners: [], warnings: [err("codeowners-unreadable", candidate, "CODEOWNERS could not be inspected; ownership.yaml left empty.")]};
+    }
+    const parsed = parseCodeowners(text);
+    const owners: Array<{path: string; owner: string}> = [];
+    const unconverted = [...parsed.unconverted];
+    for(const entry of parsed.owners){
+      let exists = false;
+      try{ exists = await pathExists(root, entry.path); }catch(_){ exists = false; }
+      if(exists) owners.push(entry);
+      else unconverted.push(maskText(entry.path));
+    }
+    const warnings: Issue[] = [];
+    if(unconverted.length){
+      const shown = unconverted.slice(0, 10).join(", ");
+      const rest = unconverted.length > 10 ? ` (+${unconverted.length - 10} more)` : "";
+      warnings.push(err("codeowners-unconverted", candidate, `Some CODEOWNERS patterns could not be converted and need review: ${shown}${rest}`));
+    }
+    return {file: candidate, owners, warnings};
+  }
+  return {file: null, owners: [], warnings: []};
+}
 function doc(name:string):string { return ".keel/"+name+".yaml"; }
 async function init(root:string):Promise<Obj>{
   if(await pathExists(root,".keel"))throw new Error(".keel already exists; refusing to overwrite");
   const o=await observation(root);
   if(o.diagnostics.length)throw new Error("Manifest observation failed; correct unsupported or malformed manifest metadata before init");
+  const codeowners=await readCodeowners(root);
+  const warnings=[...o.warnings,...codeowners.warnings];
   const records:Record<string,Obj>={
     architecture:generatedArch(o),run:generatedRun(o),config:baseConfig(o),
     conventions:{schema_version:VERSION,generated:false,naming:[],patterns:[],folders:[],notes:[]},
     gotchas:{schema_version:VERSION,gotchas:[]},
-    ownership:{schema_version:VERSION,owners:[]},
+    ownership:{schema_version:VERSION,owners:codeowners.owners},
     state:{schema_version:VERSION,status:"unknown",summary:"Project state requires human review.",built:[],pending:[],blocked:[]},
     progress:{schema_version:VERSION,tasks:[]},
     template:{schema_version:VERSION,template:null,version:null,overrides:[]},
@@ -320,7 +384,7 @@ async function init(root:string):Promise<Obj>{
   await writeText(root,".keel/AGENTS.md",AGENTS,{overwrite:false});
   for(const [path,raw] of prepared)await writeText(root,path,raw,{overwrite:false});
   for(const [dir,value] of Object.entries(DIRECTORY_DOCS))await writeText(root,`.keel/${dir}/README.md`,value,{overwrite:false});
-  return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
+  return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},...(warnings.length?{warnings}:{}),limits:LIMITS};
 }
 
 function validateDocument(name:string,value:unknown):Issue[]{

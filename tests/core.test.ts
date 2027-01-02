@@ -659,3 +659,38 @@ test('a context limit keeps the most important parts first and names the ones it
  // A limit narrows the context for an agent, not the shorter resume report.
  await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
 });
+
+test('init proposes simple CODEOWNERS rules, warns on unconverted patterns, and update never replaces authored owners',async()=>{
+ const root=await fixture();
+ await mkdir(join(root,'.github'),{recursive:true});
+ await mkdir(join(root,'src','lib'),{recursive:true});
+ await writeFile(join(root,'src','app.ts'),'export const a = 1;\n');
+ await writeFile(join(root,'src','lib','util.ts'),'export const u = 2;\n');
+ await writeFile(join(root,'package.json'),JSON.stringify({name:'owners-fixture'}));
+ await writeFile(join(root,'.github','CODEOWNERS'),[
+  '# comment',
+  'src/app.ts @alice',
+  '/src/lib/ @team-a @team-b',
+  'src/app.ts @bob',
+  'src/missing.ts @ghost',
+  '*.md @docs',
+  'src/**/*.test.ts @qa',
+ ].join('\n'));
+
+ const init=await core(root,'init');
+ assert.equal(init.ok,true);
+ assert.ok(init.warnings.some((w:R)=>w.code==='codeowners-unconverted'&&w.file==='.github/CODEOWNERS'&&w.message.includes('*.md')&&w.message.includes('src/**/*.test.ts')&&w.message.includes('src/missing.ts')));
+ const ownership=await readData(root,'.keel/ownership.yaml') as R;
+ assert.deepEqual(ownership.owners,[
+  {path:'src/app.ts',owner:'@bob'},
+  {path:'src/lib',owner:'@team-a @team-b'},
+ ]);
+ assert.equal((await core(root,'verify')).ok,true);
+
+ // Authored owners are never replaced by update even if CODEOWNERS changes.
+ await writeData(root,'.keel/ownership.yaml',{schema_version:1,owners:[{path:'src/app.ts',owner:'@manual'}]},{overwrite:true});
+ await writeFile(join(root,'.github','CODEOWNERS'),'src/app.ts @other\n');
+ assert.equal((await core(root,'update')).ok,true);
+ const after=await readData(root,'.keel/ownership.yaml') as R;
+ assert.deepEqual(after.owners,[{path:'src/app.ts',owner:'@manual'}]);
+});
