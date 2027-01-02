@@ -205,7 +205,7 @@ async function workspace(root:string,args:string[]):Promise<unknown>{
       try{
         await memberRoot(root,member);
         const config=schema(await readData(root,member+'/.keel/config.yaml'));
-        const adapters=Array.isArray(config.adapters)?config.adapters.filter(v=>typeof v==='string'&&['python','node','go','typescript','javascript'].includes(v)).slice(0,20):[];
+        const adapters=Array.isArray(config.adapters)?config.adapters.filter(v=>typeof v==='string'&&['python','node','go','typescript','javascript','c#'].includes(v)).slice(0,20):[];
         if(member.toLowerCase().includes(q)||adapters.some(v=>String(v).toLowerCase().includes(q)))matches.push({member,adapters,source:member+'/.keel/config.yaml'});
       }catch{/* invalid members omitted from query, detected by verify */}
     }
