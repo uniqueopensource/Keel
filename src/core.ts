@@ -551,6 +551,70 @@ async function query(root:string,docs:Record<string,Obj>,q:string):Promise<Obj>{
   return {ok:true,source_file:doc(file),field:field??null,answer:sanitize(field?docs[file][field]:docs[file]),untrusted_reference:true};
 }
 
+const MAX_MERMAID_NODES = 100;
+const MAX_MERMAID_EDGES = 100;
+const MERMAID_ESCAPES:Record<string,string>={
+  "&":"&amp;",
+  '"':"&quot;",
+  "<":"&lt;",
+  ">":"&gt;",
+  "#":"&#35;",
+  ";":"&#59;",
+  "\\":"&#92;",
+  "`":"&#96;",
+};
+function escapeMermaidLabel(value:string):string {
+  return value.replace(/[\r\n]+/g," ").replace(/[&"<>#;\\`]/g,ch=>MERMAID_ESCAPES[ch]);
+}
+export function mermaidGraph(modules:unknown[],rawEdges:unknown[]):string {
+  const allNodes=sorted([...new Set(modules.flatMap(m=>isObj(m)&&typeof m.path==="string"?[m.path]:[]))]);
+  const edgeKeys=new Set<string>();
+  const allEdges:Array<[string,string]>=[];
+  for(const e of rawEdges){
+    if(!isObj(e)||typeof e.from!=="string"||typeof e.to!=="string")continue;
+    const key=`${e.from}\0${e.to}`;
+    if(edgeKeys.has(key))continue;
+    edgeKeys.add(key);
+    allEdges.push([e.from,e.to]);
+  }
+  allEdges.sort((a,b)=>a[0].localeCompare(b[0],"en")||a[1].localeCompare(b[1],"en"));
+  const keptEdges:Array<[string,string]>=[];
+  const nodeSet=new Set<string>();
+  for(const edge of allEdges){
+    if(keptEdges.length>=MAX_MERMAID_EDGES)break;
+    const needed=(nodeSet.has(edge[0])?0:1)+(edge[1]!==edge[0]&&!nodeSet.has(edge[1])?1:0);
+    if(nodeSet.size+needed>MAX_MERMAID_NODES)break;
+    nodeSet.add(edge[0]);nodeSet.add(edge[1]);
+    keptEdges.push(edge);
+  }
+  const totalNodes=new Set([...allNodes,...allEdges.flat()]).size;
+  for(const path of allNodes){
+    if(nodeSet.size>=MAX_MERMAID_NODES)break;
+    nodeSet.add(path);
+  }
+  const keptNodes=sorted([...nodeSet]);
+  const lines=["flowchart LR"];
+  if(!keptNodes.length&&!keptEdges.length){
+    lines.push("  %% No modules observed.");
+    return lines.join("\n");
+  }
+  const ids=new Map<string,string>();
+  keptNodes.forEach((path,i)=>{
+    const id=`n${i}`;
+    ids.set(path,id);
+    lines.push(`  ${id}["${escapeMermaidLabel(path)}"]`);
+  });
+  for(const [from,to] of keptEdges){
+    lines.push(`  ${ids.get(from)} --> ${ids.get(to)}`);
+  }
+  if(allEdges.length>keptEdges.length){
+    lines.push(`  %% Note: truncated to ${keptEdges.length} of ${allEdges.length} edges (${allEdges.length-keptEdges.length} omitted).`);
+  }
+  if(totalNodes>keptNodes.length){
+    lines.push(`  %% Note: truncated to ${keptNodes.length} of ${totalNodes} nodes (${totalNodes-keptNodes.length} omitted).`);
+  }
+  return lines.join("\n");
+}
 export async function coreCommand(root:string,args:string[]):Promise<unknown>{
   const [name,...rest]=args;
   if(name==="init"){if(rest.length)throw new Error("Usage: keel init");return init(root);}
@@ -577,10 +641,13 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
     return {ok:true,mode:"review-only",required_tools:sanitize(tools),environment_names:sanitize(asObj(docs.run.environment).required),environment_unknown:asObj(docs.run.environment).unknown,observed_environment_references:sanitize(docs.run.env_observations),installed_checked:true,tool_availability:await checkToolNames(tools),fix_requested:rest.includes("--fix"),installed:false,notes:["Only fixed ordinary tool names are checked for executable presence, without launching them or displaying PATH values. Missing may mean absent from supported PATH entries; versions and functionality are unknown.","Review and install prerequisites yourself; no install is performed."]};
   }
   if(name==="graph"){
-    if(rest.length)throw new Error("Usage: keel graph");
+    const format=rest.length===0?"json":(rest.length===2&&rest[0]==="--format"&&(rest[1]==="json"||rest[1]==="mermaid")?rest[1]:null);
+    if(!format)throw new Error("Usage: keel graph [--format json|mermaid]");
     const modules=Array.isArray(docs.architecture.modules)?docs.architecture.modules:[];
     const dependencies=Array.isArray(docs.architecture.dependencies)?docs.architecture.dependencies:[];
-    return {ok:true,nodes:sanitize(modules),declared_dependencies:sanitize(dependencies),edges:sanitize(docs.architecture.relationships??[]),coverage:sanitize(docs.architecture.source_coverage),note:"Conservative observed local import references only; no remote resolution or semantic graph proof."};
+    const edges=Array.isArray(docs.architecture.relationships)?docs.architecture.relationships:[];
+    if(format==="mermaid")return mermaidGraph(modules,edges);
+    return {ok:true,nodes:sanitize(modules),declared_dependencies:sanitize(dependencies),edges:sanitize(edges),coverage:sanitize(docs.architecture.source_coverage),note:"Conservative observed local import references only; no remote resolution or semantic graph proof."};
   }
   if(name==="diff"){
     if(rest.length)throw new Error("Usage: keel diff");

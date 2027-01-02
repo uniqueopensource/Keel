@@ -47,7 +47,7 @@ const HELP_BY_COMMAND:Record<string,string>={
  link:'keel link add NAME RELATIVE-PATH-OR-PINNED-URL | remove NAME | list | fetch (local only) | verify | graph',
  policy:'keel policy list | show NAME | check | add FILE | test NAME',
  watch:'keel watch — unavailable; run verify explicitly',guard:'keel guard — unavailable; no Git hook is installed',
- graph:'keel graph — observed local import edges and declared dependencies',
+ graph:'keel graph [--format json|mermaid] — observed local import edges and declared dependencies',
  diff:'keel diff — metadata differences, not Git history',
  run:'keel run — show a reviewable command plan; no execution',test:'keel test — show a reviewable test plan; no execution',build:'keel build — show a reviewable build plan; no execution',deploy:'keel deploy — show a reviewable deployment plan; no execution'
 };

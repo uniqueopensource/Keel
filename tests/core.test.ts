@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { coreCommand } from '../src/core.ts';
+import { coreCommand, mermaidGraph } from '../src/core.ts';
 import { readData, writeData } from '../src/safeio.ts';
 import { memoryCommand } from '../src/memory.ts';
 
@@ -658,4 +658,39 @@ test('a context limit keeps the most important parts first and names the ones it
   await assert.rejects(core(root,'context',...args),usage('context'));
  // A limit narrows the context for an agent, not the shorter resume report.
  await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
+});
+
+test('graph --format mermaid exports escaped diagrams, limits large graphs, and validates usage',async()=>{
+ const root=await fixture();
+ await mkdir(join(root,'src'));
+ await writeFile(join(root,'src','helper.ts'),'export const value = 1;\n');
+ await writeFile(join(root,'src','index.ts'),"import { value } from './helper.ts';\nexport { value };\n");
+ await writeFile(join(root,'package.json'),JSON.stringify({name:'graph-fixture',type:'module'}));
+ assert.equal((await core(root,'init')).ok,true);
+
+ const jsonDefault=await core(root,'graph');
+ const jsonExplicit=await core(root,'graph','--format','json');
+ assert.deepEqual(jsonExplicit,jsonDefault);
+
+ const diagram=await core(root,'graph','--format','mermaid') as string;
+ assert.match(diagram,/^flowchart LR\n/);
+ assert.match(diagram,/\["src\/helper\.ts"\]/);
+ assert.match(diagram,/\["src\/index\.ts"\]/);
+ assert.match(diagram,/n1 --> n0/);
+
+ const escaped=mermaidGraph(
+  [{path:'app/[id]/page"test#1;a\\b`c<d>e&f.ts'}],
+  [],
+ );
+ assert.match(escaped,/\["app\/\[id\]\/page&quot;test&#35;1&#59;a&#92;b&#96;c&lt;d&gt;e&amp;f\.ts"\]/);
+
+ const manyModules=Array.from({length:120},(_,i)=>({path:`src/m${String(i).padStart(3,'0')}.ts`}));
+ const manyEdges=Array.from({length:110},(_,i)=>({from:`src/m${String(i).padStart(3,'0')}.ts`,to:`src/m${String((i+1)%120).padStart(3,'0')}.ts`}));
+ const limited=mermaidGraph(manyModules,manyEdges);
+ assert.match(limited,/%% Note: truncated to 99 of 110 edges \(11 omitted\)\./);
+ assert.match(limited,/%% Note: truncated to 100 of 120 nodes \(20 omitted\)\./);
+
+ assert.equal(mermaidGraph([],[]),'flowchart LR\n  %% No modules observed.');
+ await assert.rejects(core(root,'graph','--format','dot'),/Usage: keel graph \[--format json\|mermaid\]$/);
+ await assert.rejects(core(root,'graph','--extra'),/Usage: keel graph \[--format json\|mermaid\]$/);
 });
