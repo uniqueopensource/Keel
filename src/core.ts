@@ -100,10 +100,12 @@ function language(path:string):string|undefined {
   if(/\.[cm]?tsx?$/i.test(path))return "TypeScript";
   if(/\.[cm]?jsx?$/i.test(path))return "JavaScript";
   if(/\.go$/i.test(path))return "Go";
+  if(/\.java$/i.test(path))return "Java";
+  if(/\.kt$/i.test(path))return "Kotlin";
   return undefined;
 }
 function isEntry(path:string):boolean {
-  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
+  return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|Main\.(?:java|kt)|Application\.(?:java|kt)|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
 function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
@@ -274,6 +276,59 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
+  const jvmFrameworks:[RegExp,string][]=[[/spring-boot/i,"Spring Boot"],[/quarkus/i,"Quarkus"],[/micronaut/i,"Micronaut"],[/\bktor\b/i,"Ktor"]];
+  const pushJvmFramework=(coord:string)=>{for(const [re,label] of jvmFrameworks)if(re.test(coord))frameworks.push(label);};
+  if(set.has("pom.xml")){
+    manifests.push("pom.xml");
+    if(!languages.has("Java")&&!languages.has("Kotlin"))languages.add("Java");
+    try{
+      const pom=await readText(root,"pom.xml");
+      if(pom.length>256*1024)throw new Error("manifest too long");
+      const cleanPom=pom.replace(/<!--[\s\S]*?-->/g,"");
+      for(const match of cleanPom.matchAll(/<dependency\b[^>]*>([\s\S]*?)<\/dependency>/gi)){
+        const block=match[1];
+        const group=/<groupId>\s*([^<\s]+)\s*<\/groupId>/i.exec(block)?.[1];
+        const artifact=/<artifactId>\s*([^<\s]+)\s*<\/artifactId>/i.exec(block)?.[1];
+        if(!group||!artifact||group.includes("$")||artifact.includes("$"))continue;
+        const rawVer=/<version>\s*([^<\s]+)\s*<\/version>/i.exec(block)?.[1];
+        const constraint=rawVer&&!rawVer.includes("$")?rawVer:undefined;
+        const coord=`${group}/${artifact}`;
+        pushDep(coord,"maven",constraint);
+        pushJvmFramework(coord);
+      }
+    }catch(_){diagnostics.push(err("manifest-unreadable","pom.xml","Manifest could not be inspected; Maven dependency observations are incomplete."));}
+    const hasWrapper=set.has("mvnw");
+    const mvn=hasWrapper?"./mvnw":"mvn";
+    const mvnSource=hasWrapper?"mvnw wrapper and pom.xml presence":"pom.xml presence";
+    if(!commands.build)commands.build=buildCommand([mvn,"compile"],mvnSource);
+    if(!commands.test)commands.test=buildCommand([mvn,"test"],mvnSource);
+  }
+  const gradleFiles=["build.gradle","build.gradle.kts"].filter(p=>set.has(p));
+  if(gradleFiles.length){
+    manifests.push(...gradleFiles);
+    if(!languages.has("Java")&&!languages.has("Kotlin"))languages.add(set.has("build.gradle.kts")?"Kotlin":"Java");
+    for(const file of gradleFiles){
+      try{
+        const gradleText=await readText(root,file);
+        if(gradleText.length>256*1024)throw new Error("manifest too long");
+        const depRe=/\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly)\s*\(?\s*["']([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?["']\s*\)?/g;
+        for(const raw of gradleText.split(/\r?\n/)){
+          const line=raw.replace(/\/\/.*$/,"");
+          for(const match of line.matchAll(depRe)){
+            const [,group,artifact,version]=match;
+            const coord=`${group}/${artifact}`;
+            pushDep(coord,"gradle",version);
+            pushJvmFramework(coord);
+          }
+        }
+      }catch(_){diagnostics.push(err("manifest-unreadable",file,"Manifest could not be inspected; Gradle dependency observations are incomplete."));}
+    }
+    const hasWrapper=set.has("gradlew");
+    const gradle=hasWrapper?"./gradlew":"gradle";
+    const gradleSource=hasWrapper?"gradlew wrapper and Gradle build file presence":"Gradle build file presence";
+    if(!commands.build)commands.build=buildCommand([gradle,"build"],gradleSource);
+    if(!commands.test)commands.test=buildCommand([gradle,"test"],gradleSource);
+  }
   dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
   const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
@@ -413,7 +468,7 @@ function observedDriftMessage(baseline:Obj, current:Awaited<ReturnType<typeof ob
   }
   if(Array.isArray(baseline.dependencies)){
     const before=new Set<string>(baseline.dependencies.flatMap(d=>
-      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go")
+      isObj(d)&&typeof d.name==="string"&&depName(d.name)&&(d.ecosystem==="npm"||d.ecosystem==="python"||d.ecosystem==="go"||d.ecosystem==="maven"||d.ecosystem==="gradle")
         ?[`${d.ecosystem}:${d.name}`]:[]));
     const after=new Set(current.dependencies.map(d=>`${d.ecosystem}:${d.name}`));
     describe("Added packages",after,before);

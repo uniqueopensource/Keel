@@ -659,3 +659,80 @@ test('a context limit keeps the most important parts first and names the ones it
  // A limit narrows the context for an agent, not the shorter resume report.
  await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
 });
+
+test('Maven fixture detects Java, dependencies, frameworks and prefers mvnw wrapper without execution',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'keel-maven-'));
+ await mkdir(join(root,'src','main','java'),{recursive:true});
+ await writeFile(join(root,'src','main','java','App.java'),'public class App { public static void main(String[] args) {} }\n');
+ await writeFile(join(root,'pom.xml'),[
+  '<project>',
+  '  <dependencies>',
+  '    <dependency>',
+  '      <groupId>org.springframework.boot</groupId>',
+  '      <artifactId>spring-boot-starter-web</artifactId>',
+  '      <version>3.3.0</version>',
+  '    </dependency>',
+  '    <dependency>',
+  '      <groupId>org.junit.jupiter</groupId>',
+  '      <artifactId>junit-jupiter</artifactId>',
+  '      <version>${junit.version}</version>',
+  '    </dependency>',
+  '  </dependencies>',
+  '</project>',
+ ].join('\n')+'\n');
+ await core(root,'init');
+ let arch=await readData(root,'.keel/architecture.yaml') as R;
+ let run=await readData(root,'.keel/run.yaml') as R;
+ assert.ok(arch.project.languages.includes('Java'));
+ assert.ok(arch.project.frameworks.includes('Spring Boot'));
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['maven','org.junit.jupiter/junit-jupiter',undefined],
+  ['maven','org.springframework.boot/spring-boot-starter-web','3.3.0'],
+ ]);
+ assert.deepEqual(run.commands.build.argv,['mvn','compile']);
+ assert.deepEqual(run.commands.test.argv,['mvn','test']);
+ assert.equal((await core(root,'verify')).ok,true);
+
+ const wrapped=await mkdtemp(join(tmpdir(),'keel-mvnw-'));
+ await mkdir(join(wrapped,'src','main','java'),{recursive:true});
+ await writeFile(join(wrapped,'src','main','java','Application.java'),'public class Application {}\n');
+ await writeFile(join(wrapped,'pom.xml'),'<project><dependencies></dependencies></project>\n');
+ await writeFile(join(wrapped,'mvnw'),'#!/bin/sh\necho should-not-run > executed.txt\n');
+ await core(wrapped,'init');
+ run=await readData(wrapped,'.keel/run.yaml') as R;
+ arch=await readData(wrapped,'.keel/architecture.yaml') as R;
+ assert.ok(arch.modules.some((m:R)=>m.path==='src/main/java/Application.java'&&m.entry_point===true));
+ assert.deepEqual(run.commands.build.argv,['./mvnw','compile']);
+ assert.deepEqual(run.commands.test.argv,['./mvnw','test']);
+ await assert.rejects(stat(join(wrapped,'executed.txt')),/ENOENT/);
+ assert.equal((await core(wrapped,'verify')).ok,true);
+});
+
+test('Gradle Kotlin fixture detects Kotlin, dependencies, excludes build.gradle.kts module and prefers gradlew',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'keel-gradle-'));
+ await mkdir(join(root,'src','main','kotlin'),{recursive:true});
+ await writeFile(join(root,'src','main','kotlin','Main.kt'),'fun main() { println("hi") }\n');
+ await writeFile(join(root,'gradlew'),'#!/bin/sh\necho should-not-run > executed.txt\n');
+ await writeFile(join(root,'build.gradle.kts'),[
+  'dependencies {',
+  '    implementation("io.ktor:ktor-server-core:2.3.12")',
+  '    // implementation("com.ignored:commented:1.0.0")',
+  '    testImplementation("org.jetbrains.kotlin:kotlin-test")',
+  '}',
+ ].join('\n')+'\n');
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ const run=await readData(root,'.keel/run.yaml') as R;
+ assert.ok(arch.project.languages.includes('Kotlin'));
+ assert.ok(arch.project.frameworks.includes('Ktor'));
+ assert.ok(arch.modules.some((m:R)=>m.path==='src/main/kotlin/Main.kt'&&m.language==='Kotlin'&&m.entry_point===true));
+ assert.ok(!arch.modules.some((m:R)=>m.path==='build.gradle.kts'));
+ assert.deepEqual(arch.dependencies.map((d:R)=>[d.ecosystem,d.name,d.constraint]),[
+  ['gradle','io.ktor/ktor-server-core','2.3.12'],
+  ['gradle','org.jetbrains.kotlin/kotlin-test',undefined],
+ ]);
+ assert.deepEqual(run.commands.build.argv,['./gradlew','build']);
+ assert.deepEqual(run.commands.test.argv,['./gradlew','test']);
+ await assert.rejects(stat(join(root,'executed.txt')),/ENOENT/);
+ assert.equal((await core(root,'verify')).ok,true);
+});
